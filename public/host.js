@@ -4,7 +4,7 @@
   const app = document.getElementById('app');
   const actions = document.getElementById('actions');
 
-  const { Room } = GauntletEngine;
+  const { Room } = GameEngine;
   const SAVE_KEY = 'xg.hostRoom';
   let room = null;
   let state = null;   // room.hostView()
@@ -84,7 +84,7 @@
       if (err.type === 'unavailable-id') {
         // The code is taken: either by our own page a moment ago (reload) or, rarely, by someone else.
         if (restoring && ++claimTries < 8) { XG.netBanner(true, 'Reopening the room…'); setTimeout(() => p === peer && openPeer(true), 2500); return; }
-        room.code = GauntletEngine.makeCode();
+        room.code = GameEngine.makeCode();
         openPeer(false);
         onUpdate();
         return;
@@ -324,7 +324,7 @@
     ns.className = 'status ' + (online ? 'ok' : 'wait');
     const sel = document.getElementById('rounds');
     if (sel && Number(sel.value) !== s.settings.rounds) sel.value = s.settings.rounds;
-    setActions(`<button class="btn go" data-primary ${n ? '' : 'disabled'}>Start the Gauntlet ▶</button>`, n ? () => { tone(660, 0.1); act.start(); } : null);
+    setActions(`<button class="btn go" data-primary ${n ? '' : 'disabled'}>Let the games begin ▶</button>`, n ? () => { tone(660, 0.1); act.start(); } : null);
   }
 
   /* ------------------------------------------------------------- intro --- */
@@ -451,7 +451,7 @@
     const top = s.players.slice(0, 3);
     const order = [1, 0, 2].filter((i) => top[i]);
     app.innerHTML = `
-      <div class="center"><h1 style="font-size:3rem">🏆 The Gauntlet Champions 🏆</h1></div>
+      <div class="center"><h1 style="font-size:3rem">🏅 Christmas Olympics Medal Ceremony 🏅</h1></div>
       <div class="podium">${order.map((i) => {
         const p = top[i];
         return `<div class="pod p${i + 1}"><div class="av">${esc(p.avatar)}</div><div class="nm">${esc(p.name)}</div><div class="sc">${fmt(p.score)} pts</div><div class="stand">${i + 1}</div></div>`;

@@ -1,11 +1,11 @@
 /*
- * Christmas Party Gauntlet — game engine.
+ * Christmas Party Olympics — game engine.
  * Runs inside the host's browser (the iPad / TV screen). Players' phones connect to it
  * directly, so no server is needed. It also loads in Node for the tests.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./questions.js'));
-  else root.GauntletEngine = factory(root.XG_QUESTIONS);
+  else root.GameEngine = factory(root.XG_QUESTIONS);
 })(typeof self !== 'undefined' ? self : this, function (TRIVIA_BANK) {
   'use strict';
 

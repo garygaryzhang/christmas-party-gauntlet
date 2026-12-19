@@ -119,7 +119,7 @@
     app.innerHTML = `
       <div class="screen join">
         <div class="logo">🎄</div>
-        <h1 class="title">Christmas Party<br><span>Gauntlet</span></h1>
+        <h1 class="title">Christmas Party<br><span>Olympics</span></h1>
         <form id="jf" autocomplete="off">
           <label>Room code
             <input id="code" maxlength="4" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="ABCD" value="${esc(urlRoom)}">
@@ -354,7 +354,7 @@
   function drawFinal(s) {
     const me = s.me;
     const medal = me && me.rank <= 3 ? ['🥇', '🥈', '🥉'][me.rank - 1] : '🎄';
-    const line = !me ? 'Game over!' : me.rank === 1 ? 'You won the Gauntlet!' : me.rank <= 3 ? `You finished #${me.rank}!` : `You finished #${me.rank} of ${s.playerCount}`;
+    const line = !me ? 'Game over!' : me.rank === 1 ? 'You won the gold medal! 🏅' : me.rank <= 3 ? `You finished #${me.rank}!` : `You finished #${me.rank} of ${s.playerCount}`;
     app.innerHTML = `
       <div class="screen center">
         <div class="result-emoji">${medal}</div>

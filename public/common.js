@@ -15,7 +15,7 @@ window.XG = (() => {
    * used to introduce the devices to each other (by room code).
    * For local testing you can point at your own broker: ?peerhost=localhost&peerport=9000
    * ---------------------------------------------------------------------- */
-  const PEER_PREFIX = 'xmas-gauntlet-v1-';
+  const PEER_PREFIX = 'xmas-olympics-v1-';
   const hostPeerId = (code) => PEER_PREFIX + code;
   function peerOptions() {
     const q = new URLSearchParams(location.search);

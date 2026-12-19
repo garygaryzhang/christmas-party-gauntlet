@@ -1,4 +1,4 @@
-# 🎄 Christmas Party Gauntlet
+# 🎄 Christmas Party Olympics
 
 A party game for the whole family. Everyone plays on their own phone, and an iPad (or a TV, or a
 laptop) is the big screen. **No server, no app, no laptop needed:** it's just a web page.
@@ -28,7 +28,7 @@ The last round is worth **double points**, so nobody is out of it until the end.
    ```
    Put the right answer first (the game shuffles the options). Family questions come before the
    built-in ones, and they're saved on the iPad for next time.
-4. Tap **Start the Gauntlet**, then **Next round** between rounds.
+4. Tap **Let the games begin**, then **Next round** between rounds.
 
 **Keep the iPad's screen on and Safari in front:** the game runs on the iPad, so if it goes to sleep
 the game pauses. (Settings → Display & Brightness → Auto-Lock → Never, just for the party.)
