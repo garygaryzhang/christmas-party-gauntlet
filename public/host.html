@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#08192b">
   <title>Host · Christmas Party Gauntlet</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎄</text></svg>">
-  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body class="host">
   <div id="net" class="net hidden">Reconnecting…</div>
@@ -17,13 +17,18 @@
         <button class="btn" id="sound" title="Sound on/off">🔊</button>
         <button class="btn" id="fullscreen" title="Full screen">⛶</button>
         <button class="btn hidden" id="endGame">End game</button>
+        <button class="btn" id="newRoom" title="Start over with a new room code">New room</button>
       </div>
     </header>
     <div id="app"></div>
   </main>
   <div class="action-bar" id="actions"></div>
   <div class="confetti" id="confetti"></div>
-  <script src="/common.js"></script>
-  <script src="/host.js"></script>
+  <script src="vendor/peerjs.min.js"></script>
+  <script src="vendor/qrcode.js"></script>
+  <script src="questions.js"></script>
+  <script src="engine.js"></script>
+  <script src="common.js"></script>
+  <script src="host.js"></script>
 </body>
 </html>

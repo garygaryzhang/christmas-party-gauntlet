@@ -178,7 +178,11 @@ body.host main { min-height: 100vh; padding: 28px 36px 120px; max-width: 1500px;
 .join-card { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .join-card .url { font-size: 1.2rem; font-weight: 700; word-break: break-all; }
 .join-card .code { font-size: 4.6rem; font-weight: 900; letter-spacing: .18em; color: var(--gold); line-height: 1; padding-left: .18em; }
-.join-card img { width: 220px; height: 220px; background: #fff; border-radius: 14px; padding: 8px; }
+.join-card .qr { width: 240px; height: 240px; background: #fff; border-radius: 14px; padding: 6px; }
+.join-card .qr svg { width: 100%; height: 100%; display: block; }
+.status { font-weight: 800; font-size: .95rem; }
+.status.ok { color: #5ef0a1; } .status.wait { color: var(--gold); }
+.opt-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; font-weight: 700; }
 .warn { background: #f4c43022; border: 1px solid #f4c43066; color: #ffe08a; border-radius: 12px; padding: 10px 12px; font-size: .9rem; text-align: left; }
 .chips { display: flex; flex-wrap: wrap; gap: 10px; }
 .chip {
@@ -193,9 +197,10 @@ body.host main { min-height: 100vh; padding: 28px 36px 120px; max-width: 1500px;
 @keyframes pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 .empty { color: var(--muted); font-size: 1.2rem; padding: 30px 0; }
 
-.settings { display: grid; grid-template-columns: auto 1fr; gap: 16px; align-items: start; margin-top: 20px; }
+.settings { margin-top: 24px; }
 .settings select { font: inherit; font-weight: 800; font-size: 1.05rem; padding: 10px; border-radius: 10px; background: #0006; color: #fff; border: 1px solid var(--card-line); }
-.settings details summary { cursor: pointer; font-weight: 800; }
+.settings summary { cursor: pointer; font-weight: 800; font-size: 1.05rem; }
+.settings summary span { color: var(--muted); font-weight: 700; }
 .settings textarea {
   width: 100%; min-height: 140px; margin-top: 10px; font: inherit; font-size: .95rem; color: #fff;
   background: #0005; border: 1px solid var(--card-line); border-radius: 12px; padding: 12px;
@@ -272,7 +277,7 @@ body.host main { min-height: 100vh; padding: 28px 36px 120px; max-width: 1500px;
 
 @media (max-width: 900px) {
   body.host main { padding: 16px 16px 110px; }
-  .lobby, .results, .settings { grid-template-columns: 1fr; }
+  .lobby, .results { grid-template-columns: 1fr; }
   .host-head .title { font-size: 1.5rem; }
   .host-intro h1 { font-size: 2.4rem; }
   .host-intro p { font-size: 1.1rem; }

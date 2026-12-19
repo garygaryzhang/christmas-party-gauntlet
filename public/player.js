@@ -18,30 +18,49 @@
   let cleanup = null;
   const localAnswers = {}; // roundId -> { choice } | reaction outcome
 
-  const conn = XG.connect({
+  let lastAnswer = null;
+  const sendAnswer = (msg) => { lastAnswer = msg; conn.send(msg); };
+  let joining = null; // { code } while the first connection to a room is being made
+
+  const conn = XG.playerLink({
     onOpen() {
-      if (session) conn.send({ t: 'player:join', code: session.code, playerId: session.playerId });
-      else render();
+      // Always send name + character too, so a host that restarted can re-add us.
+      conn.send({ t: 'join', playerId: session ? session.playerId : null, name: load('name'), avatar: load('avatar') });
+      if (session && lastAnswer) conn.send(lastAnswer); // in case it was lost while we were offline (duplicates are ignored)
     },
     onMessage(m) {
       if (m.t === 'joined') {
         session = { code: m.code, playerId: m.playerId };
         save('session', session);
+        joining = null;
         keepAwake();
       } else if (m.t === 'state') {
+        if (!session) return;
         state = m;
         render();
       } else if (m.t === 'error') {
-        if (m.fatal) { session = null; save('session', null); state = null; }
         joinError = m.message;
+        if (m.fatal || !session) { conn.disconnect(); dropSession(); }
         render();
       } else if (m.t === 'kicked') {
-        session = null; save('session', null); state = null;
+        conn.disconnect();
+        dropSession();
         joinError = 'You were removed from the room.';
         render();
       }
     },
+    onLost(message) {
+      dropSession();
+      joinError = message;
+      render();
+    },
   });
+
+  function dropSession() {
+    session = null; save('session', null); state = null; joining = null;
+  }
+
+  if (session) conn.connect(session.code);
 
   // Keep the screen on during the game where the browser allows it (iOS 16.4+).
   let wakeLock = null;
@@ -71,6 +90,8 @@
       if (key !== 'join') { key = 'join'; runCleanup(); drawJoin(); }
       const err = document.getElementById('err');
       if (err) err.textContent = joinError;
+      const btn = document.getElementById('joinBtn');
+      if (btn) { btn.disabled = !!joining; btn.textContent = joining ? 'Connecting…' : 'Join game'; }
       return;
     }
     if (!state) {
@@ -109,9 +130,9 @@
           <div class="label">Pick your character</div>
           <div class="avatars">${AVATARS.map((a) => `<button type="button" data-a="${a}" class="${a === avatar ? 'on' : ''}">${a}</button>`).join('')}</div>
           <p id="err" class="err">${esc(joinError)}</p>
-          <button class="btn primary big" type="submit">Join game</button>
+          <button class="btn primary big" type="submit" id="joinBtn">Join game</button>
         </form>
-        <a class="host-link" href="/host">🖥️ Hosting? Open the big screen on a TV or laptop</a>
+        <a class="host-link" href="host.html">🖥️ Hosting? Open the big screen on a TV or laptop</a>
       </div>`;
     const codeEl = document.getElementById('code');
     const nameEl = document.getElementById('name');
@@ -131,9 +152,10 @@
       if (!name) { err.textContent = 'Please enter your name.'; return; }
       save('name', name); save('avatar', avatar);
       joinError = '';
-      err.textContent = '';
-      if (!conn.send({ t: 'player:join', code, name, avatar })) err.textContent = 'Still connecting… try again in a second.';
+      joining = { code };
       nameEl.blur(); codeEl.blur();
+      conn.connect(code);
+      render();
     });
     if (!urlRoom) codeEl.focus();
   }
@@ -155,8 +177,9 @@
       </div>`;
     document.getElementById('leave').onclick = () => {
       if (!confirm('Leave this game?')) return;
-      conn.send({ t: 'player:leave' });
-      session = null; save('session', null); state = null;
+      conn.send({ t: 'leave' });
+      setTimeout(() => conn.disconnect(), 300);
+      dropSession();
       render();
     };
   }
@@ -216,7 +239,7 @@
       const ms = Math.round(performance.now() - t0);
       const choice = Number(b.dataset.i);
       localAnswers[r.id] = { choice };
-      conn.send({ t: 'player:answer', roundId: r.id, choice, ms });
+      sendAnswer({ t: 'answer', roundId: r.id, choice, ms });
       render();
     };
     opts.addEventListener('pointerdown', onTap);
@@ -273,7 +296,7 @@
       clearTimeout(goTimer); clearTimeout(missTimer);
       if (res.ms != null && res.ms < 100) res = { falseStart: true, ms: res.ms };
       localAnswers[rid] = res;
-      conn.send({ t: 'player:answer', roundId: rid, falseStart: !!res.falseStart, ms: res.ms ?? null });
+      sendAnswer({ t: 'answer', roundId: rid, falseStart: !!res.falseStart, ms: res.ms ?? null });
       reactionDone(res);
     }
 

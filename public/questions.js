@@ -1,7 +1,8 @@
 // Built-in Christmas trivia. Format: { q: question, a: correct answer, wrong: [up to 3 wrong answers] }
 // Family-specific questions are best added from the host screen's lobby (no code changes needed),
 // but you can also add permanent ones here.
-module.exports = [
+(function (root) {
+const QUESTIONS = [
   { q: "Which reindeer has a glowing red nose?", a: "Rudolph", wrong: ["Dasher", "Blitzen", "Comet"] },
   { q: "Which of these is NOT one of Santa's reindeer?", a: "Rover", wrong: ["Prancer", "Vixen", "Cupid"] },
   { q: "In 'The Night Before Christmas', which reindeer is called first?", a: "Dasher", wrong: ["Rudolph", "Donner", "Cupid"] },
@@ -53,3 +54,6 @@ module.exports = [
   { q: "What is hung by the fireplace for Santa to fill?", a: "Stockings", wrong: ["Mittens", "Hats", "Pillowcases"] },
   { q: "What does 'Noël' mean in French?", a: "Christmas", wrong: ["Snow", "Gift", "Star"] },
 ];
+if (typeof module === 'object' && module.exports) module.exports = QUESTIONS;
+else root.XG_QUESTIONS = QUESTIONS;
+})(typeof self !== 'undefined' ? self : this);

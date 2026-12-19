@@ -1,8 +1,9 @@
 # 🎄 Christmas Party Gauntlet
 
-A party game for the whole family. Everyone plays on their own phone, and a TV or laptop shows
-the big screen. Rounds rotate between three kinds of game, and every point goes onto one
-shared leaderboard:
+A party game for the whole family. Everyone plays on their own phone, and an iPad (or a TV, or a
+laptop) is the big screen. **No server, no app, no laptop needed:** it's just a web page.
+
+Rounds rotate between three kinds of game, and every point goes onto one shared leaderboard:
 
 | Round | What happens | Who usually wins |
 |---|---|---|
@@ -14,74 +15,76 @@ The last round is worth **double points**, so nobody is out of it until the end.
 
 ## How to play
 
-1. Open **`/host`** on the TV or laptop. It shows a room code and a QR code.
-2. Everyone scans the QR code, or opens the site and types the 4-letter code, then picks a name and a character.
-3. Optional: in the lobby, open **✍️ Family trivia questions** and add your inside jokes, one per line:
+1. On the **iPad**, open the game's link and add `host.html` to the end, e.g.
+   `https://<you>.github.io/christmas-party-gauntlet/host.html`.
+   You'll see a QR code and a 4-letter room code.
+   - Want it on the TV? Use AirPlay Screen Mirroring from the iPad to an Apple TV or AirPlay TV.
+2. Everyone points their iPhone camera at the QR code, then picks a name and a character.
+   (The host can play too, using their own phone.)
+3. Optional: tap **⚙️ Options** to choose 6/9/12/15 rounds, or add family questions, one per line:
    ```
    What did Uncle Mike burn in 2019? | The turkey | The pie | His eyebrows | The tree
    Who fell asleep first last Christmas? | Grandpa | Dad | The dog | Mom
    ```
-   The right answer always comes first (the game shuffles the options). Family questions are
-   used before the built-in ones, and they're saved in the host's browser for next time.
-4. Pick 6, 9, 12 or 15 rounds and press **Start the Gauntlet**. Press **Next round** (or Space)
-   between rounds.
+   Put the right answer first (the game shuffles the options). Family questions come before the
+   built-in ones, and they're saved on the iPad for next time.
+4. Tap **Start the Gauntlet**, then **Next round** between rounds.
+
+**Keep the iPad's screen on and Safari in front:** the game runs on the iPad, so if it goes to sleep
+the game pauses. (Settings → Display & Brightness → Auto-Lock → Never, just for the party.)
+If the page does reload, it picks up where it left off and the phones reconnect by themselves.
+
+## How it works (no server)
+
+- The **host page runs the game** right in the iPad's browser.
+- Each **phone connects directly to the iPad** over WebRTC. The free public [PeerJS](https://peerjs.com)
+  service is only used to introduce the devices to each other by room code. It works on home Wi-Fi
+  or mobile data.
+- The site itself is plain static files, published free on **GitHub Pages** by the workflow in
+  `.github/workflows/pages.yml` on every push to `main`.
 
 ### Fair timing
 Reaction and answer times are measured **on each phone**, from the moment the green screen or
-question appears on that phone to the moment it's tapped. Only the result goes to the server,
-so a slow Wi-Fi connection never makes anyone lose. Each phone also gets its own random wait,
-so nobody can cheat by watching their neighbour's screen turn green.
+question appears on that phone to the moment it's tapped. Only the result is sent, so a slow
+connection never makes anyone lose. Each phone also gets its own random wait, so nobody can cheat
+by watching their neighbour's screen turn green.
 
-Phones that lock or drop off Wi-Fi rejoin automatically and keep their score.
+Phones that lock or drop off Wi-Fi rejoin automatically and keep their score. Rounds don't wait
+for someone who's offline.
 
-## Running it
+## Publishing (one time)
 
-Requires Node.js 18 or newer.
+1. Repo **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+2. Push to `main` (or re-run the "Deploy to GitHub Pages" action). The link appears on the Pages settings page.
 
-```bash
-npm install
-npm start
-```
-
-### Option A: at home on your Wi-Fi (no deployment)
-Run it on a laptop. The terminal prints an address like `http://192.168.1.23:3000/host`.
-Open **that** address (not `localhost`) on the TV or laptop, so the QR code points somewhere the
-phones can reach. Everyone needs to be on the same Wi-Fi.
-
-### Option B: deploy it (works anywhere, including mobile data)
-Any host that runs Node and supports WebSockets will work. On **Render** (free tier):
-
-1. Push this repo to GitHub.
-2. On render.com: **New → Blueprint**, then pick the repo. `render.yaml` sets everything up.
-3. Open `https://<your-app>.onrender.com/host` on the TV.
-
-Free Render apps go to sleep when idle, so open the host page a minute before the party to wake it up.
-Railway and Fly.io also work: start command `npm start`, and the app listens on `$PORT`.
+Note: GitHub Pages is free for **public** repos. A private repo needs a paid GitHub plan for Pages.
+Nothing personal is stored in the repo: family questions live only on the host's iPad.
 
 ## Tweaking
 
-- Built-in trivia: `questions.js`
-- Timings, penalties, scoring: `CONFIG` and `REACTION_POINTS` at the top of `server.js`
+- Built-in trivia: `public/questions.js`
+- Timings, penalties, scoring: `CONFIG` and `REACTION_POINTS` at the top of `public/engine.js`
 - Scoring: reaction rounds give 1000 / 800 / 650 / 550 … by finishing place. Math and trivia
   give 500 to 1000 for a correct answer, depending on speed.
 
-## Tests
+## Developing
 
 ```bash
-npm test
+npm test      # plays full games against the engine (Node 18+)
+npm run dev   # serves public/ at http://localhost:8080
 ```
-Starts the server and plays a full 3-round game with bot players: scoring, false starts,
-family questions coming first, double points, and reconnecting.
 
 ## Project layout
 
 ```
-server.js          HTTP + WebSocket server, rooms, rounds, scoring (all in memory)
-questions.js       built-in Christmas trivia
-public/index.html  player page (phones)
-public/host.html   big screen (TV / laptop)
-public/*.js, *.css client code and styles
-test/smoke.js      end-to-end protocol test
+public/index.html   player page (phones)
+public/host.html    big screen (iPad / TV / laptop): runs the game
+public/engine.js    game rules, rounds and scoring (also used by the tests)
+public/common.js    networking (phone ↔ host link) and shared helpers
+public/player.js, host.js, style.css
+public/questions.js built-in Christmas trivia
+public/vendor/      PeerJS (MIT) and qrcode-generator (MIT)
+test/engine.test.js
 ```
 
 Merry Christmas! 🎅

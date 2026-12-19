@@ -9,42 +9,116 @@ window.XG = (() => {
     trivia: { icon: '🎄', title: 'Christmas Trivia', rules: 'Pick the right answer. The faster you answer, the more you score.' },
   };
 
-  /* WebSocket with automatic reconnect. Phones drop connections when the screen locks or the
-     browser goes to the background, so we reconnect on close and whenever the page is shown again. */
-  function connect({ onOpen, onMessage }) {
-    let ws = null;
-    let retry = 0;
-    let timer = null;
-    const net = document.getElementById('net');
-    const show = (on) => net && net.classList.toggle('hidden', !on);
-
-    function open() {
-      clearTimeout(timer);
-      if (ws && ws.readyState <= 1) return;
-      const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-      ws = new WebSocket(`${proto}://${location.host}/ws`);
-      ws.onopen = () => { retry = 0; show(false); onOpen(); };
-      ws.onmessage = (e) => {
-        let m;
-        try { m = JSON.parse(e.data); } catch { return; }
-        onMessage(m);
-      };
-      ws.onclose = () => {
-        show(true);
-        timer = setTimeout(open, Math.min(4000, 400 * 2 ** retry++));
-      };
-      ws.onerror = () => { try { ws.close(); } catch {} };
+  /* ------------------------------------------------------------------------
+   * Networking. There is no game server: the host's browser runs the game and every
+   * phone opens a direct WebRTC data channel to it. PeerJS's free public broker is only
+   * used to introduce the devices to each other (by room code).
+   * For local testing you can point at your own broker: ?peerhost=localhost&peerport=9000
+   * ---------------------------------------------------------------------- */
+  const PEER_PREFIX = 'xmas-gauntlet-v1-';
+  const hostPeerId = (code) => PEER_PREFIX + code;
+  function peerOptions() {
+    const q = new URLSearchParams(location.search);
+    const o = { debug: 0 };
+    if (q.get('peerhost')) {
+      o.host = q.get('peerhost');
+      o.port = Number(q.get('peerport')) || 9000;
+      o.path = q.get('peerpath') || '/';
+      o.secure = q.get('peersecure') === '1';
     }
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') open(); });
-    window.addEventListener('pageshow', open);
-    window.addEventListener('online', open);
-    open();
+    return o;
+  }
+  function netBanner(on, text) {
+    const net = document.getElementById('net');
+    if (!net) return;
+    if (text) net.textContent = text;
+    net.classList.toggle('hidden', !on);
+  }
+
+  /* A phone's link to the host. Phones lose connections when the screen locks or the
+     browser goes to the background, so this keeps rebuilding the link until it works,
+     and gives up (onLost) only when the room really seems gone. */
+  function playerLink({ onOpen, onMessage, onLost }) {
+    let peer = null;
+    let conn = null;
+    let code = null;
+    let everOpened = false;
+    let failingSince = 0;
+    let retryTimer = null;
+    let lastSeen = 0;
+
+    function teardown() {
+      clearTimeout(retryTimer); retryTimer = null;
+      const c = conn; const p = peer;
+      conn = null; peer = null;
+      try { c && c.close(); } catch {}
+      try { p && p.destroy(); } catch {}
+    }
+
+    function lost(message) {
+      teardown();
+      code = null;
+      netBanner(false);
+      onLost(message);
+    }
+
+    function fail() {
+      if (!code || retryTimer) return;
+      netBanner(true, 'Reconnecting…');
+      if (!failingSince) failingSince = Date.now();
+      const failingFor = Date.now() - failingSince;
+      if (!everOpened && failingFor > 20000) return lost("Couldn't reach that room. Check the code and your internet.");
+      if (everOpened && failingFor > 120000) return lost('Lost the room. Ask the host for the code and join again.');
+      retryTimer = setTimeout(() => { retryTimer = null; build(); }, 1500);
+    }
+
+    function build() {
+      const want = code;
+      teardown();
+      if (!want) return;
+      const p = (peer = new Peer(peerOptions()));
+      const connectTimeout = setTimeout(() => { if (p === peer && !(conn && conn.open)) fail(); }, 12000);
+      p.on('open', () => {
+        if (p !== peer) return;
+        const c = (conn = p.connect(hostPeerId(want), { reliable: true, serialization: 'json' }));
+        c.on('open', () => {
+          if (c !== conn) return;
+          clearTimeout(connectTimeout);
+          everOpened = true; failingSince = 0; lastSeen = Date.now();
+          netBanner(false);
+          onOpen();
+        });
+        c.on('data', (m) => {
+          if (c !== conn || !m || typeof m !== 'object') return;
+          lastSeen = Date.now();
+          if (m.t === 'ping') { try { c.send({ t: 'pong' }); } catch {} return; }
+          onMessage(m);
+        });
+        c.on('close', () => { if (c === conn) fail(); });
+        c.on('error', () => { if (c === conn) fail(); });
+      });
+      p.on('error', (err) => {
+        if (p !== peer) return;
+        if (err.type === 'peer-unavailable' && !everOpened) { clearTimeout(connectTimeout); return lost('No room with that code. Check the big screen!'); }
+        fail();
+      });
+      p.on('disconnected', () => { if (p === peer && !(conn && conn.open)) fail(); });
+    }
+
+    // The host pings every few seconds; silence means the link is dead even if nobody said so.
+    setInterval(() => { if (conn && conn.open && Date.now() - lastSeen > 12000) { try { conn.close(); } catch {} fail(); } }, 3000);
+    const wake = () => { if (code && !(conn && conn.open)) { clearTimeout(retryTimer); retryTimer = null; build(); } };
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake(); });
+    window.addEventListener('online', wake);
+
     return {
+      connect(c) { code = c; everOpened = false; failingSince = 0; build(); },
+      disconnect() { teardown(); code = null; netBanner(false); },
       send(obj) {
-        if (ws && ws.readyState === 1) { ws.send(JSON.stringify(obj)); return true; }
+        if (conn && conn.open) { try { conn.send(obj); return true; } catch {} }
         return false;
       },
-      get open() { return !!ws && ws.readyState === 1; },
+      get connected() { return !!(conn && conn.open); },
     };
   }
 
@@ -69,5 +143,5 @@ window.XG = (() => {
   }
   setInterval(tick, 100);
 
-  return { esc, fmt, MARKERS, TYPES, connect, setDeadline, onSecond: (fn) => secListeners.push(fn) };
+  return { esc, fmt, MARKERS, TYPES, hostPeerId, peerOptions, netBanner, playerLink, setDeadline, onSecond: (fn) => secListeners.push(fn) };
 })();

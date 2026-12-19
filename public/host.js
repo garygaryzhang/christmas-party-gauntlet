@@ -4,36 +4,155 @@
   const app = document.getElementById('app');
   const actions = document.getElementById('actions');
 
-  let sess = null;
-  try { sess = JSON.parse(sessionStorage.getItem('xg.host')); } catch {}
-  let state = null;
+  const { Room } = GauntletEngine;
+  const SAVE_KEY = 'xg.hostRoom';
+  let room = null;
+  let state = null;   // room.hostView()
   let key = null;
   let primary = null; // what Space / Enter does
+  let peer = null;
+  let online = false;
+  const conns = new Map(); // playerId -> DataConnection
 
-  const conn = XG.connect({
-    onOpen() {
-      if (sess) conn.send({ t: 'host:resume', code: sess.code, token: sess.token });
-      else createRoom();
-    },
-    onMessage(m) {
-      if (m.t === 'host:ok') {
-        sess = { code: m.code, token: m.token };
-        sessionStorage.setItem('xg.host', JSON.stringify(sess));
-      } else if (m.t === 'error' && m.fatal) {
-        sess = null;
-        sessionStorage.removeItem('xg.host');
-        createRoom();
-      } else if (m.t === 'state') {
-        const prevPhase = state && state.phase;
-        state = m;
-        render(prevPhase);
-      }
-    },
-  });
+  /* ---- room lifecycle ---- */
 
-  function createRoom() {
-    conn.send({ t: 'host:create', rounds: Number(localStorage.getItem('xg.rounds')) || 9, triviaText: localStorage.getItem('xg.trivia') || '' });
+  function newRoom() {
+    if (room) room.destroy();
+    room = new Room({
+      rounds: Number(localStorage.getItem('xg.rounds')) || 9,
+      triviaText: localStorage.getItem('xg.trivia') || '',
+      onUpdate,
+    });
+    openPeer(false);
+    onUpdate();
   }
+
+  function restoreRoom() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SAVE_KEY));
+      if (!saved || Date.now() - saved.at > 8 * 3600 * 1000) return false;
+      room = Room.restore(saved.data, onUpdate);
+      openPeer(true);
+      onUpdate();
+      return true;
+    } catch (e) {
+      console.warn('could not restore room', e);
+      return false;
+    }
+  }
+
+  let saveTimer = null;
+  function onUpdate() {
+    if (!room) return;
+    const prevPhase = state && state.phase;
+    state = room.hostView();
+    render(prevPhase);
+    // Each phone gets its own view (only its own answer, its own reaction delay…).
+    const st = room.standings();
+    for (const [pid, c] of conns) if (c.open) { try { c.send(room.playerView(pid, st)); } catch {} }
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ at: Date.now(), data: room.serialize() })); } catch {} }, 300);
+  }
+
+  /* ---- networking: phones connect straight to this page ---- */
+
+  let claimTries = 0;
+  function openPeer(restoring) {
+    if (peer) { try { peer.destroy(); } catch {} }
+    online = false;
+    const p = (peer = new Peer(XG.hostPeerId(room.code), XG.peerOptions()));
+    p.on('open', () => {
+      if (p !== peer) return;
+      online = true; claimTries = 0;
+      XG.netBanner(false);
+      onUpdate();
+    });
+    p.on('connection', (c) => {
+      c.lastSeen = Date.now();
+      c.on('data', (m) => { c.lastSeen = Date.now(); onPlayerMessage(c, m); });
+      c.on('close', () => dropConn(c));
+      c.on('error', () => dropConn(c));
+    });
+    p.on('disconnected', () => {
+      // Lost the broker (Wi-Fi blip, iPad slept). Phones already connected keep working; reconnect for new ones.
+      if (p !== peer) return;
+      online = false;
+      setTimeout(() => { if (p === peer && !p.destroyed && p.disconnected) p.reconnect(); }, 2000);
+    });
+    p.on('error', (err) => {
+      if (p !== peer) return;
+      if (err.type === 'unavailable-id') {
+        // The code is taken: either by our own page a moment ago (reload) or, rarely, by someone else.
+        if (restoring && ++claimTries < 8) { XG.netBanner(true, 'Reopening the room…'); setTimeout(() => p === peer && openPeer(true), 2500); return; }
+        room.code = GauntletEngine.makeCode();
+        openPeer(false);
+        onUpdate();
+        return;
+      }
+      if (err.type === 'peer-unavailable') return; // harmless
+      online = false;
+      XG.netBanner(true, 'Connecting… check the internet');
+      setTimeout(() => { if (p === peer) openPeer(true); }, 4000);
+    });
+  }
+
+  function onPlayerMessage(c, m) {
+    if (!m || typeof m !== 'object' || !room) return;
+    if (m.t === 'pong') return;
+    if (m.t === 'join') {
+      const res = room.join(m);
+      if (res.error) { c.send({ t: 'error', message: res.error, fatal: res.fatal }); return; }
+      const old = conns.get(res.playerId);
+      if (old && old !== c) { old.pid = null; try { old.close(); } catch {} }
+      c.pid = res.playerId;
+      conns.set(res.playerId, c);
+      c.send({ t: 'joined', code: room.code, playerId: res.playerId });
+      c.send(room.playerView(res.playerId));
+      return;
+    }
+    if (!c.pid) return;
+    if (m.t === 'answer') room.answer(c.pid, m);
+    else if (m.t === 'leave') { conns.delete(c.pid); room.remove(c.pid); c.pid = null; }
+  }
+
+  function dropConn(c) {
+    if (c.pid && conns.get(c.pid) === c) {
+      conns.delete(c.pid);
+      room && room.setConnected(c.pid, false);
+    }
+    c.pid = null;
+  }
+
+  // Ping phones; one that's gone quiet (locked screen, left Wi-Fi) is marked offline so rounds don't wait for it.
+  setInterval(() => {
+    for (const c of [...conns.values()]) {
+      if (Date.now() - c.lastSeen > 12000) { try { c.close(); } catch {} dropConn(c); continue; }
+      try { c.send({ t: 'ping' }); } catch {}
+    }
+  }, 4000);
+
+  // Keep the iPad / laptop screen on while hosting.
+  let wakeLock = null;
+  async function keepAwake() {
+    try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch {}
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    keepAwake();
+    if (peer && !peer.destroyed && peer.disconnected) peer.reconnect();
+  });
+  document.addEventListener('pointerdown', keepAwake, { once: true });
+
+  // Host actions call the engine directly.
+  const act = {
+    start: () => room.start(),
+    next: () => room.next(),
+    finish: () => room.finish(),
+    lobby: () => room.toLobby(),
+    kick: (id) => { const c = conns.get(id); if (c) { try { c.send({ t: 'kicked' }); } catch {} conns.delete(id); setTimeout(() => { try { c.close(); } catch {} }, 300); } room.remove(id); },
+    rounds: (n) => room.setRounds(n),
+    trivia: (text) => room.setTrivia(text),
+  };
 
   /* ------------------------------------------------------------- sound --- */
 
@@ -70,12 +189,22 @@
 
   /* ----------------------------------------------------------- toolbar --- */
 
-  document.getElementById('fullscreen').onclick = () => {
-    if (document.fullscreenElement) document.exitFullscreen();
-    else document.documentElement.requestFullscreen?.();
+  const fsBtn = document.getElementById('fullscreen');
+  const de = document.documentElement;
+  if (!de.requestFullscreen && !de.webkitRequestFullscreen) fsBtn.classList.add('hidden');
+  fsBtn.onclick = () => {
+    if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    else (de.requestFullscreen || de.webkitRequestFullscreen).call(de);
+  };
+  document.getElementById('newRoom').onclick = () => {
+    if (room && room.players.size && !confirm('Start over with a new room? Everyone will need to join again.')) return;
+    for (const c of conns.values()) { try { c.close(); } catch {} }
+    conns.clear();
+    localStorage.removeItem(SAVE_KEY);
+    newRoom();
   };
   const endBtn = document.getElementById('endGame');
-  endBtn.onclick = () => { if (confirm('End the game now and show the final podium?')) conn.send({ t: 'host:finish' }); };
+  endBtn.onclick = () => { if (confirm('End the game now and show the final podium?')) act.finish(); };
 
   document.addEventListener('keydown', (e) => {
     if (e.target.matches('textarea, input, select')) return;
@@ -93,12 +222,13 @@
 
   function screenKey(s) {
     const rid = s.round ? s.round.id : '';
-    return `${s.phase}:${rid}`;
+    return `${s.phase}:${rid}:${s.code}`;
   }
 
   function render(prevPhase) {
     const s = state;
     endBtn.classList.toggle('hidden', s.phase === 'lobby' || s.phase === 'final');
+    document.getElementById('newRoom').classList.toggle('hidden', !(s.phase === 'lobby' || s.phase === 'final'));
     const k = screenKey(s);
     if (k !== key) {
       key = k;
@@ -120,52 +250,64 @@
 
   /* ------------------------------------------------------------- lobby --- */
 
+  function joinUrl(code) {
+    const u = new URL('./', location.href);
+    u.search = `?room=${code}`;
+    for (const k of ['peerhost', 'peerport', 'peerpath', 'peersecure']) { const v = new URLSearchParams(location.search).get(k); if (v) u.searchParams.set(k, v); }
+    return u.toString();
+  }
+
+  function qrSvg(text) {
+    const qr = qrcode(0, 'M');
+    qr.addData(text);
+    qr.make();
+    return qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+  }
+
   function drawLobby(s) {
-    const joinUrl = `${location.origin}/?room=${s.code}`;
-    const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+    const url = joinUrl(s.code);
+    const shortUrl = url.replace(/^https?:\/\//, '').replace(/\?.*$/, '').replace(/\/$/, '');
     app.innerHTML = `
       <div class="lobby">
         <section class="card join-card">
-          <div class="muted">Scan to join, or go to</div>
-          <div class="url">${esc(location.host)}</div>
-          <img src="/qr?data=${encodeURIComponent(joinUrl)}" alt="QR code to join">
-          <div class="muted">and enter the room code</div>
+          <div class="muted">📱 Scan with your phone camera</div>
+          <div class="qr">${qrSvg(url)}</div>
+          <div class="muted">or go to <b class="url">${esc(shortUrl)}</b> and enter</div>
           <div class="code">${esc(s.code)}</div>
-          ${isLocal ? `<div class="warn">⚠️ You opened this page as <b>${esc(location.host)}</b>, which phones can't reach. Open it with your computer's Wi-Fi address instead (the server prints it when it starts), or use your deployed link.</div>` : ''}
+          <div class="status" id="netStatus"></div>
         </section>
         <section>
           <h2 id="pcount"></h2>
           <div class="chips" id="plist"></div>
-          <div class="settings card">
-            <label><div class="muted small" style="margin-bottom:6px">Rounds</div>
+          <details class="settings card" id="tdet">
+            <summary>⚙️ Options: <span id="optSummary"></span></summary>
+            <label class="opt-row">Rounds
               <select id="rounds">${s.roundChoices.map((n) => `<option value="${n}" ${n === s.settings.rounds ? 'selected' : ''}>${n} rounds</option>`).join('')}</select>
             </label>
-            <details id="tdet">
-              <summary>✍️ Family trivia questions (<span id="tcount">0</span>)</summary>
+            <div class="opt-row" style="display:block">✍️ Family trivia questions
               <textarea id="trivia" spellcheck="false" placeholder="What did Uncle Mike burn in 2019? | The turkey | The pie | His eyebrows | The tree&#10;Who fell asleep first last Christmas? | Grandpa | Dad | The dog | Mom"></textarea>
-              <div class="help">One question per line: <code>Question | Right answer | Wrong | Wrong | Wrong</code>. Your questions are used first in the trivia rounds, then built-in ones fill in. They're saved on this device.</div>
-            </details>
-          </div>
+              <div class="help">One per line: <code>Question | Right answer | Wrong | Wrong | Wrong</code>. These come first in the trivia rounds. Saved on this device.</div>
+            </div>
+          </details>
         </section>
       </div>`;
     const ta = document.getElementById('trivia');
     ta.value = localStorage.getItem('xg.trivia') || '';
-    if (ta.value.trim()) document.getElementById('tdet').open = false;
     let deb = null;
     ta.addEventListener('input', () => {
       localStorage.setItem('xg.trivia', ta.value);
       clearTimeout(deb);
-      deb = setTimeout(() => conn.send({ t: 'host:trivia', text: ta.value }), 400);
+      deb = setTimeout(() => act.trivia(ta.value), 400);
     });
     document.getElementById('rounds').addEventListener('change', (e) => {
       localStorage.setItem('xg.rounds', e.target.value);
-      conn.send({ t: 'host:settings', rounds: Number(e.target.value) });
+      act.rounds(Number(e.target.value));
     });
     document.getElementById('plist').addEventListener('click', (e) => {
       const c = e.target.closest('.chip');
       if (!c) return;
       const p = state.players.find((x) => x.id === c.dataset.id);
-      if (p && confirm(`Remove ${p.name} from the game?`)) conn.send({ t: 'host:kick', playerId: p.id });
+      if (p && confirm(`Remove ${p.name} from the game?`)) act.kick(p.id);
     });
     updateLobby(s);
   }
@@ -176,10 +318,13 @@
     document.getElementById('plist').innerHTML = n
       ? s.players.slice().reverse().map((p) => chip(p, 'kickable')).join('')
       : '<div class="empty">Grab your phones! 📱 Scan the code or type the link.</div>';
-    document.getElementById('tcount').textContent = s.triviaCount;
+    document.getElementById('optSummary').textContent = `${s.settings.rounds} rounds${s.triviaCount ? ` · ${s.triviaCount} family question${s.triviaCount === 1 ? '' : 's'}` : ''}`;
+    const ns = document.getElementById('netStatus');
+    ns.textContent = online ? '🟢 Room is open' : '⏳ Opening room…';
+    ns.className = 'status ' + (online ? 'ok' : 'wait');
     const sel = document.getElementById('rounds');
     if (sel && Number(sel.value) !== s.settings.rounds) sel.value = s.settings.rounds;
-    setActions(`<button class="btn go" data-primary ${n ? '' : 'disabled'}>Start the Gauntlet ▶</button>`, n ? () => { tone(660, 0.1); conn.send({ t: 'host:start' }); } : null);
+    setActions(`<button class="btn go" data-primary ${n ? '' : 'disabled'}>Start the Gauntlet ▶</button>`, n ? () => { tone(660, 0.1); act.start(); } : null);
   }
 
   /* ------------------------------------------------------------- intro --- */
@@ -230,7 +375,7 @@
         </div>`;
       XG.setDeadline(s.msLeft, r.limitMs);
     }
-    setActions('<button class="btn" data-primary>End round ⏭</button>', () => conn.send({ t: 'host:next' }));
+    setActions('<button class="btn" data-primary>End round ⏭</button>', () => act.next());
     updateActive(s);
   }
 
@@ -297,7 +442,7 @@
         <section class="card">${left}</section>
         <section><h2>🏆 Leaderboard <span class="muted small">after round ${r.number} of ${r.total}</span></h2>${leaderboard(s.players, true)}</section>
       </div>`;
-    setActions(`<button class="btn ${last ? 'primary' : 'go'}" data-primary>${last ? 'Final results 🏆' : 'Next round ▶'}</button>`, () => conn.send({ t: 'host:next' }));
+    setActions(`<button class="btn ${last ? 'primary' : 'go'}" data-primary>${last ? 'Final results 🏆' : 'Next round ▶'}</button>`, () => act.next());
   }
 
   /* ------------------------------------------------------------- final --- */
@@ -315,8 +460,8 @@
       <p class="center muted" style="margin-top:20px;font-size:1.2rem">Merry Christmas! 🎅🎄</p>`;
     setActions(`
       <button class="btn" id="toLobby">Back to lobby</button>
-      <button class="btn go" data-primary>Play again 🔁</button>`, () => conn.send({ t: 'host:start' }));
-    document.getElementById('toLobby').onclick = () => conn.send({ t: 'host:lobby' });
+      <button class="btn go" data-primary>Play again 🔁</button>`, () => act.start());
+    document.getElementById('toLobby').onclick = () => act.lobby();
   }
 
   function confetti() {
@@ -329,4 +474,5 @@
       return `<i style="left:${left}%;background:${colors[Math.floor(Math.random() * colors.length)]};animation-duration:${dur}s;animation-delay:${delay}s"></i>`;
     }).join('');
   }
+  if (!restoreRoom()) newRoom();
 })();
