@@ -1,0 +1,348 @@
+// Player phone. Each screen is drawn once per "screen key", so live updates
+// (other people answering) never interrupt a reaction test or a tap in progress.
+(() => {
+  const { esc, fmt, MARKERS, TYPES } = XG;
+  const app = document.getElementById('app');
+  const AVATARS = ['🎅', '🤶', '🦌', '⛄', '🎄', '🧝', '🍪', '🎁', '🔔', '⭐', '🐧', '🍭', '🧦', '❄️', '🐻‍❄️', '🕯️'];
+
+  const load = (k) => { try { return JSON.parse(localStorage.getItem('xg.' + k)); } catch { return null; } };
+  const save = (k, v) => (v == null ? localStorage.removeItem('xg.' + k) : localStorage.setItem('xg.' + k, JSON.stringify(v)));
+
+  const urlRoom = (new URLSearchParams(location.search).get('room') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+  let session = load('session'); // { code, playerId }
+  if (session && urlRoom && session.code !== urlRoom) session = null; // scanned a different room's QR
+
+  let state = null;
+  let key = null;
+  let joinError = '';
+  let cleanup = null;
+  const localAnswers = {}; // roundId -> { choice } | reaction outcome
+
+  const conn = XG.connect({
+    onOpen() {
+      if (session) conn.send({ t: 'player:join', code: session.code, playerId: session.playerId });
+      else render();
+    },
+    onMessage(m) {
+      if (m.t === 'joined') {
+        session = { code: m.code, playerId: m.playerId };
+        save('session', session);
+        keepAwake();
+      } else if (m.t === 'state') {
+        state = m;
+        render();
+      } else if (m.t === 'error') {
+        if (m.fatal) { session = null; save('session', null); state = null; }
+        joinError = m.message;
+        render();
+      } else if (m.t === 'kicked') {
+        session = null; save('session', null); state = null;
+        joinError = 'You were removed from the room.';
+        render();
+      }
+    },
+  });
+
+  // Keep the screen on during the game where the browser allows it (iOS 16.4+).
+  let wakeLock = null;
+  async function keepAwake() {
+    try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch {}
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && session) keepAwake(); });
+
+  /* ------------------------------------------------------------ render --- */
+
+  function screenKey(s) {
+    const rid = s.round ? s.round.id : '';
+    switch (s.phase) {
+      case 'lobby': return `lobby:${s.me ? s.me.name + s.me.avatar : ''}`;
+      case 'intro': return `intro:${rid}`;
+      case 'active':
+        if (s.round.type === 'reaction') return `react:${rid}`;
+        return `q:${rid}:${s.answered || localAnswers[rid] ? 'y' : 'n'}`;
+      case 'results': return `res:${rid}`;
+      case 'final': return `final:${s.me ? s.me.rank : ''}`;
+      default: return s.phase;
+    }
+  }
+
+  function render() {
+    if (!session) {
+      if (key !== 'join') { key = 'join'; runCleanup(); drawJoin(); }
+      const err = document.getElementById('err');
+      if (err) err.textContent = joinError;
+      return;
+    }
+    if (!state) {
+      if (key !== 'wait') { key = 'wait'; runCleanup(); app.innerHTML = '<div class="screen center"><div class="spinner"></div><p class="muted">Joining…</p></div>'; }
+      return;
+    }
+    const k = screenKey(state);
+    if (k === key) return;
+    key = k;
+    runCleanup();
+    const s = state;
+    if (s.phase === 'lobby') drawLobby(s);
+    else if (s.phase === 'intro') drawIntro(s);
+    else if (s.phase === 'active') s.round.type === 'reaction' ? drawReaction(s) : drawQuestion(s);
+    else if (s.phase === 'results') drawResults(s);
+    else if (s.phase === 'final') drawFinal(s);
+  }
+
+  function runCleanup() { if (cleanup) { cleanup(); cleanup = null; } }
+
+  /* -------------------------------------------------------------- join --- */
+
+  function drawJoin() {
+    let avatar = load('avatar') || AVATARS[Math.floor(Math.random() * AVATARS.length)];
+    app.innerHTML = `
+      <div class="screen join">
+        <div class="logo">🎄</div>
+        <h1 class="title">Christmas Party<br><span>Gauntlet</span></h1>
+        <form id="jf" autocomplete="off">
+          <label>Room code
+            <input id="code" maxlength="4" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="ABCD" value="${esc(urlRoom)}">
+          </label>
+          <label>Your name
+            <input id="name" maxlength="14" autocorrect="off" spellcheck="false" placeholder="e.g. Grandma" value="${esc(load('name') || '')}">
+          </label>
+          <div class="label">Pick your character</div>
+          <div class="avatars">${AVATARS.map((a) => `<button type="button" data-a="${a}" class="${a === avatar ? 'on' : ''}">${a}</button>`).join('')}</div>
+          <p id="err" class="err">${esc(joinError)}</p>
+          <button class="btn primary big" type="submit">Join game</button>
+        </form>
+        <a class="host-link" href="/host">🖥️ Hosting? Open the big screen on a TV or laptop</a>
+      </div>`;
+    const codeEl = document.getElementById('code');
+    const nameEl = document.getElementById('name');
+    codeEl.addEventListener('input', () => { codeEl.value = codeEl.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); });
+    app.querySelector('.avatars').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-a]');
+      if (!b) return;
+      avatar = b.dataset.a;
+      app.querySelectorAll('.avatars button').forEach((x) => x.classList.toggle('on', x === b));
+    });
+    document.getElementById('jf').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const code = codeEl.value.trim();
+      const name = nameEl.value.trim();
+      const err = document.getElementById('err');
+      if (code.length !== 4) { err.textContent = 'The room code has 4 letters.'; return; }
+      if (!name) { err.textContent = 'Please enter your name.'; return; }
+      save('name', name); save('avatar', avatar);
+      joinError = '';
+      err.textContent = '';
+      if (!conn.send({ t: 'player:join', code, name, avatar })) err.textContent = 'Still connecting… try again in a second.';
+      nameEl.blur(); codeEl.blur();
+    });
+    if (!urlRoom) codeEl.focus();
+  }
+
+  /* ------------------------------------------------------------- lobby --- */
+
+  function drawLobby(s) {
+    app.innerHTML = `
+      <div class="screen center">
+        <div class="avatar-big">${esc(s.me?.avatar)}</div>
+        <h1>${esc(s.me?.name)}</h1>
+        <p class="muted">You're in room <b>${esc(s.code)}</b></p>
+        <div class="card" style="margin-top:14px">
+          <p><b>Look at the big screen!</b></p>
+          <p class="muted">The game starts when the host is ready.</p>
+        </div>
+        <p class="muted small" style="margin-top:18px">Keep this page open with your screen on.</p>
+        <button class="link" id="leave">Leave room</button>
+      </div>`;
+    document.getElementById('leave').onclick = () => {
+      if (!confirm('Leave this game?')) return;
+      conn.send({ t: 'player:leave' });
+      session = null; save('session', null); state = null;
+      render();
+    };
+  }
+
+  /* ------------------------------------------------------------- intro --- */
+
+  function drawIntro(s) {
+    const r = s.round;
+    const T = TYPES[r.type];
+    app.innerHTML = `
+      <div class="screen center">
+        <div class="round-no">Round ${r.number} of ${r.total}</div>
+        ${r.multiplier > 1 ? '<div class="double">🔥 Final round, double points!</div>' : ''}
+        <div class="type-icon">${T.icon}</div>
+        <h1>${T.title}</h1>
+        <p class="muted">${T.rules}</p>
+        <div class="cd-big js-cd"></div>
+      </div>`;
+    XG.setDeadline(s.msLeft);
+  }
+
+  /* -------------------------------------------------------- math/trivia --- */
+
+  function drawQuestion(s) {
+    const r = s.round;
+    const mine = localAnswers[r.id] || (s.answered ? { choice: s.choice } : null);
+    if (mine) {
+      const c = mine.choice;
+      app.innerHTML = `
+        <div class="screen center">
+          ${c != null ? `<div class="opt o${c} picked"><span class="mk">${MARKERS[c]}</span><span>${esc(r.options[c])}</span></div>` : ''}
+          <h1>Locked in! 🔒</h1>
+          <p class="muted">Waiting for everyone else…</p>
+          <p class="muted small" style="margin-top:10px">⏱ <span class="js-cd"></span>s</p>
+        </div>`;
+      XG.setDeadline(s.msLeft, r.limitMs);
+      return;
+    }
+    const isMath = r.type === 'math';
+    app.innerHTML = `
+      <div class="screen q ${isMath ? 'math-q' : ''}">
+        <div class="q-top"><span>${TYPES[r.type].icon} Round ${r.number}/${r.total}${r.multiplier > 1 ? ' · 🔥×2' : ''}</span><span class="js-cd"></span></div>
+        <div class="bar"><i class="js-bar"></i></div>
+        <h2 class="q-text ${isMath ? 'math' : ''}">${esc(r.question)}</h2>
+        <div class="opts">${r.options.map((o, i) => `<button class="opt o${i}" data-i="${i}"><span class="mk">${MARKERS[i]}</span><span>${esc(o)}</span></button>`).join('')}</div>
+      </div>`;
+    XG.setDeadline(s.msLeft, r.limitMs);
+
+    // Time is measured on this phone, from when the question is painted to the tap.
+    let t0 = performance.now();
+    requestAnimationFrame(() => { t0 = performance.now(); });
+    const opts = app.querySelector('.opts');
+    const onTap = (e) => {
+      const b = e.target.closest('.opt');
+      if (!b || localAnswers[r.id]) return;
+      e.preventDefault();
+      const ms = Math.round(performance.now() - t0);
+      const choice = Number(b.dataset.i);
+      localAnswers[r.id] = { choice };
+      conn.send({ t: 'player:answer', roundId: r.id, choice, ms });
+      render();
+    };
+    opts.addEventListener('pointerdown', onTap);
+    cleanup = () => opts.removeEventListener('pointerdown', onTap);
+  }
+
+  /* ---------------------------------------------------------- reaction --- */
+
+  function reactionDone(res) {
+    let cls = 'done';
+    let html;
+    if (res.falseStart) {
+      cls = 'bad';
+      html = '<div class="emoji">💥</div><div class="big">Too early!</div><div>You jumped the gun</div>';
+    } else if (res.missed) {
+      html = '<div class="emoji">😴</div><div class="big">Too slow!</div><div>No tap in time</div>';
+    } else if (res.ms != null) {
+      const quip = res.ms < 200 ? 'Lightning reflexes! ⚡' : res.ms < 260 ? 'Speedy elf! 🧝' : res.ms < 350 ? 'Nice one! 🎯' : 'Warm up those thumbs! 🧤';
+      html = `<div class="big">${res.ms} ms</div><div>${quip}</div>`;
+    } else {
+      html = '<div class="emoji">✅</div><div class="big">Done!</div>';
+    }
+    app.innerHTML = `<div class="react ${cls}"><div class="react-msg">${html}<p class="muted" style="margin-top:24px">Waiting for the others…</p></div></div>`;
+  }
+
+  function drawReaction(s) {
+    const rid = s.round.id;
+    if (localAnswers[rid]) return reactionDone(localAnswers[rid]);
+    if (s.answered) return reactionDone({});
+
+    app.innerHTML = `
+      <div class="react wait" id="pad">
+        <div class="react-msg"><div class="big">Wait…</div><div>Tap when it turns <b>GREEN</b></div></div>
+      </div>`;
+    const pad = document.getElementById('pad');
+    let green = false;
+    let done = false;
+    let t0 = 0;
+    let missTimer = null;
+
+    // The random wait runs here on the phone, and so does the clock, so Wi-Fi lag can't cost anyone.
+    const goTimer = setTimeout(() => {
+      pad.className = 'react go';
+      pad.innerHTML = '<div class="react-msg"><div class="big">TAP!</div></div>';
+      green = true;
+      t0 = performance.now();
+      requestAnimationFrame(() => { if (!done) t0 = performance.now(); }); // closer to when it's actually painted
+      missTimer = setTimeout(() => finish({ missed: true }), s.windowMs);
+    }, s.delay);
+
+    function finish(res) {
+      if (done) return;
+      done = true;
+      clearTimeout(goTimer); clearTimeout(missTimer);
+      if (res.ms != null && res.ms < 100) res = { falseStart: true, ms: res.ms };
+      localAnswers[rid] = res;
+      conn.send({ t: 'player:answer', roundId: rid, falseStart: !!res.falseStart, ms: res.ms ?? null });
+      reactionDone(res);
+    }
+
+    const onTap = (e) => {
+      e.preventDefault();
+      if (done) return;
+      if (!green) return finish({ falseStart: true });
+      const now = performance.now();
+      const t = e.timeStamp >= t0 - 50 && e.timeStamp <= now ? e.timeStamp : now;
+      finish({ ms: Math.max(1, Math.round(t - t0)) });
+    };
+    pad.addEventListener('pointerdown', onTap);
+    cleanup = () => { done = true; clearTimeout(goTimer); clearTimeout(missTimer); pad.removeEventListener('pointerdown', onTap); };
+  }
+
+  /* ----------------------------------------------------------- results --- */
+
+  function drawResults(s) {
+    const r = s.round;
+    const res = s.myResult;
+    const me = s.me;
+    let emoji = '🎄';
+    let headline = '';
+    let detail = '';
+    if (!res) {
+      headline = 'You joined mid-round';
+    } else if (r.type === 'reaction') {
+      if (res.falseStart) { emoji = '💥'; headline = 'False start!'; }
+      else if (res.missed) { emoji = '😴'; headline = 'No tap'; }
+      else { emoji = '⚡'; headline = `${res.ms} ms`; }
+    } else {
+      const answer = r.options[r.correct];
+      if (res.correct) { emoji = '✅'; headline = 'Correct!'; detail = `in ${(res.ms / 1000).toFixed(1)}s`; }
+      else if (res.missed) { emoji = '⏰'; headline = 'Out of time'; detail = `Answer: <b>${esc(answer)}</b>`; }
+      else { emoji = '❌'; headline = 'Not quite'; detail = `Answer: <b>${esc(answer)}</b>`; }
+    }
+    const pts = res ? res.points : 0;
+    const ptsCls = pts > 0 ? 'pos' : pts < 0 ? 'neg' : 'zero';
+    app.innerHTML = `
+      <div class="screen center">
+        <div class="result-emoji">${emoji}</div>
+        <h1>${headline}</h1>
+        ${detail ? `<p class="muted">${detail}</p>` : ''}
+        <div class="points ${ptsCls}">${pts > 0 ? '+' : ''}${fmt(pts)}</div>
+        ${r.multiplier > 1 && pts ? '<p class="muted">🔥 Double points!</p>' : ''}
+        <div class="card standing" style="margin-top:12px">
+          ${me ? `You're <b>#${me.rank}</b> of ${s.playerCount} · <b>${fmt(me.score)}</b> pts` : ''}
+        </div>
+        <p class="muted small" style="margin-top:12px">👀 Leaderboard is on the big screen</p>
+      </div>`;
+  }
+
+  /* ------------------------------------------------------------- final --- */
+
+  function drawFinal(s) {
+    const me = s.me;
+    const medal = me && me.rank <= 3 ? ['🥇', '🥈', '🥉'][me.rank - 1] : '🎄';
+    const line = !me ? 'Game over!' : me.rank === 1 ? 'You won the Gauntlet!' : me.rank <= 3 ? `You finished #${me.rank}!` : `You finished #${me.rank} of ${s.playerCount}`;
+    app.innerHTML = `
+      <div class="screen center">
+        <div class="result-emoji">${medal}</div>
+        <h1>${line}</h1>
+        ${me ? `<p class="points pos" style="font-size:2.4rem">${fmt(me.score)} pts</p>` : ''}
+        <div class="card" style="width:100%;margin-top:10px">
+          ${(s.podium || []).map((p, i) => `<p style="font-size:1.2rem">${['🥇', '🥈', '🥉'][i]} ${esc(p.avatar)} <b>${esc(p.name)}</b> · ${fmt(p.score)}</p>`).join('')}
+        </div>
+        <p class="muted" style="margin-top:16px">Merry Christmas! 🎅</p>
+      </div>`;
+  }
+
+  render();
+})();
