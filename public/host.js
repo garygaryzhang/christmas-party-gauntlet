@@ -245,6 +245,113 @@
     if (state.phase === 'active' && state.round && state.round.type !== 'reaction' && sec > 0 && sec <= 3) tone(880, 0.07, 'square', 0.05);
   });
 
+  /* ------------------------------------------------------------- voice --- */
+  /* The iPad reads each round aloud (Safari's built-in speech, no download needed): the round's
+     name and rules, the question and its answers, then the right answer and who was fastest. */
+  const speech = window.speechSynthesis;
+  let voiceOn = localStorage.getItem('xg.voice') !== 'off';
+  let voice = null;
+  let speechUnlocked = false;
+  const voiceBtn = document.getElementById('voice');
+  const syncVoiceBtn = () => { voiceBtn.textContent = voiceOn ? '🗣️' : '🤐'; };
+  syncVoiceBtn();
+  function pickVoice() {
+    if (!speech) return;
+    const vs = speech.getVoices().filter((v) => /^en[-_]/i.test(v.lang));
+    const score = (v) => (/premium|enhanced/i.test(v.name) ? 4 : 0) + (/samantha|ava|karen|daniel|serena|allison/i.test(v.name) ? 2 : 0) + (/en[-_]US/i.test(v.lang) ? 1 : 0) + (v.localService ? 1 : 0);
+    voice = vs.sort((a, b) => score(b) - score(a))[0] || null;
+  }
+  if (speech) { pickVoice(); speech.addEventListener?.('voiceschanged', pickVoice); }
+  // Turn written questions into something that sounds natural: "7 × 8 = ?" → "What is 7 times 8?"
+  function spoken(text) {
+    let t = String(text ?? '').replace(/<[^>]+>/g, '');
+    const math = /^[\w\s]*[×÷+−-][\s\S]*=|^(Half|Double) /.test(t);
+    if (math) {
+      t = t.replace(/×/g, ' times ').replace(/÷/g, ' divided by ').replace(/−/g, ' minus ').replace(/ - /g, ' minus ').replace(/\+/g, ' plus ');
+      if (/= \?$/.test(t)) t = `What is ${t.replace(/\s*= \?$/, '')}?`;
+      else t = t.replace(/\?/, 'what').replace(/=/, 'equals') + '?';
+    }
+    t = t.replace(/\s*–\s*/g, ' to '); // "1940s–50s" → "1940s to 50s"
+    // ALL-CAPS words ("GREEN", "INK") would be spelled out letter by letter.
+    t = t.replace(/\b[A-Z]{3,}\b/g, (w) => w.toLowerCase());
+    return t.replace(/\s+/g, ' ').trim();
+  }
+  function say(parts, { interrupt = true } = {}) {
+    if (!voiceOn || !speech) return;
+    const text = (Array.isArray(parts) ? parts : [parts]).filter(Boolean).map(spoken).join('. ').replace(/([.?!])\./g, '$1');
+    if (!text) return;
+    if (interrupt) speech.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    if (voice) u.voice = voice;
+    u.lang = voice ? voice.lang : 'en-US';
+    u.rate = 0.92; // a touch slower than normal, so everyone can follow
+    u.pitch = 1;
+    u.volume = 1;
+    speech.speak(u);
+    if (speech.paused) speech.resume();
+  }
+  const listOr = (arr) => (arr.length < 2 ? arr.join('') : `${arr.slice(0, -1).join(', ')}, or ${arr[arr.length - 1]}`);
+  voiceBtn.onclick = () => {
+    voiceOn = !voiceOn;
+    localStorage.setItem('xg.voice', voiceOn ? 'on' : 'off');
+    syncVoiceBtn();
+    if (voiceOn) say("Voice is on. I'll read the questions out loud."); else if (speech) speech.cancel();
+  };
+  function unlockSpeech() {
+    // iPad Safari only lets a page talk after a tap: say nothing, quietly, the first time.
+    if (speechUnlocked || !speech || !voiceOn) return;
+    speechUnlocked = true;
+    const u = new SpeechSynthesisUtterance(' ');
+    u.volume = 0;
+    speech.speak(u);
+  }
+  ['pointerdown', 'touchend', 'click'].forEach((ev) => document.addEventListener(ev, unlockSpeech, { capture: true }));
+
+  // What to say when a new screen appears.
+  function narrate(s) {
+    const r = s.round;
+    if (s.phase === 'intro' && r) {
+      const T = TYPES[r.type];
+      const parts = [`Round ${r.number} of ${r.total}`];
+      if (r.multiplier > 1) parts.push('Final round, double points');
+      parts.push(T.title);
+      if (r.era) parts.push(r.era.label, r.era.who);
+      else if (r.memory) parts.push(r.memory.label, r.memory.rules);
+      else parts.push(T.rules);
+      say(parts);
+    } else if (s.phase === 'active' && r) {
+      if (r.type === 'reaction') return say('Eyes on your phones. Wait for green, then tap!');
+      if (r.type === 'memory') return say(`Memorize the ${r.memory ? r.memory.label.toLowerCase() : 'tiles'}!`);
+      sayQuestion(r);
+    } else if (s.phase === 'results' && r && r.results) {
+      const parts = [];
+      if (r.type === 'reaction') {
+        const best = r.results.find((x) => !x.falseStart && !x.missed);
+        parts.push(best ? `Fastest finger: ${best.name}, in ${(best.ms / 1000).toFixed(2)} seconds` : 'Nobody tapped in time');
+      } else {
+        if (r.type !== 'memory') parts.push(`The answer is ${r.options[r.correct]}`);
+        const winners = r.results.filter((x) => x.correct);
+        if (!winners.length) parts.push('Nobody got that one');
+        else if (winners.length === r.results.length && winners.length > 1) parts.push(`Everyone got it! ${winners[0].name} was fastest`);
+        else parts.push(`${winners[0].name} was fastest`);
+      }
+      const lead = s.players[0];
+      if (lead && s.players.length > 1 && r.number < r.total) parts.push(`${lead.name} is in the lead`);
+      say(parts);
+    } else if (s.phase === 'final') {
+      const [a, b, c] = s.players;
+      if (!a) return;
+      say([c && `In third place, ${c.name}`, b && `In second place, ${b.name}`, `And the gold medal goes to ${a.name}! Merry Christmas everyone!`]);
+    }
+  }
+  function sayQuestion(r) {
+    if (r.type === 'memory') return say('Which row was it?');
+    const parts = [r.question];
+    if (r.type === 'sequence' && r.display) parts.push(`${r.display.items.join(', ')}, then what?`);
+    if (r.type === 'trivia' || r.type === 'timemachine') parts.push(listOr(r.options));
+    say(parts);
+  }
+
   /* ----------------------------------------------------------- toolbar --- */
 
   const fsBtn = document.getElementById('fullscreen');
@@ -309,6 +416,7 @@
       else if (s.phase === 'results') { drawResults(s); chime(); }
       else if (s.phase === 'final') { drawFinal(s); fanfare(); confetti(); }
       if (s.phase === 'active' && prevPhase === 'intro') tone(1046, 0.25, 'triangle', 0.15);
+      narrate(s);
     } else {
       if (s.phase === 'lobby') updateLobby(s);
       else if (s.phase === 'active') updateActive(s);
@@ -464,7 +572,7 @@
             ${XG.tileRow(r.pattern, `memo len${r.pattern.length}`)}
           </div>`;
         XG.setDeadline(memLeft);
-        memTimer = setTimeout(() => drawChoices(r, s.msLeft - memLeft), memLeft);
+        memTimer = setTimeout(() => { drawChoices(r, s.msLeft - memLeft); sayQuestion(r); }, memLeft);
       } else {
         drawChoices(r, s.msLeft);
       }
