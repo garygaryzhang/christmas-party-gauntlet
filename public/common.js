@@ -10,6 +10,7 @@ window.XG = (() => {
     stroop: { icon: '🎨', title: 'Color Clash', rules: 'A color word shows up in a <b>different</b> color. Tap the color of the <b>ink</b>, not what the word says!' },
     count: { icon: '🔔', title: 'Quick Count', rules: 'Lots of Christmas things on screen! Count the ones asked for, then tap the number.' },
     sequence: { icon: '🧩', title: "What's Next?", rules: 'Spot the pattern and pick what comes next.' },
+    timemachine: { icon: '⏳', title: 'Time Machine', rules: 'A question from one generation’s childhood. Whose era is it?' },
     memory: { icon: '🀄', title: 'Memory Tiles', rules: 'Memorize the Mahjong tiles before they vanish, then pick the row that matches <b>exactly</b>, in the same order.' },
   };
 

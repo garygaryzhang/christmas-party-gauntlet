@@ -3,7 +3,7 @@
 A party game for the whole family. Everyone plays on their own phone, and an iPad (or a TV, or a
 laptop) is the big screen. **No server, no app, no laptop needed:** it's just a web page.
 
-Every game mixes seven kinds of round, from fast thumbs to brain teasers, so every age gets a chance to shine. Every point goes onto one shared leaderboard:
+Every game mixes eight kinds of round, from fast thumbs to brain teasers, so every age gets a chance to shine. Every point goes onto one shared leaderboard:
 
 | Round | What happens | Who usually wins |
 |---|---|---|
@@ -13,6 +13,7 @@ Every game mixes seven kinds of round, from fast thumbs to brain teasers, so eve
 | 🎨 **Color Clash** | A color word like **BLUE** shows up in a different ink. Tap the color of the *ink*, not the word. Harder than it sounds! | Anyone who stays calm |
 | 🔔 **Quick Count** | A scatter of Christmas emoji. "How many 🎅?" Count fast, tap the number. | Sharp eyes |
 | 🧩 **What's Next?** | Spot the pattern: `🎅🎄🎄🎅🎄🎄 → ?` or `2, 5, 3, 6, 4 → ?` | Kids (emoji), grown-ups (numbers) |
+| ⏳ **Time Machine** | A question from one generation's childhood: 1940s–50s, 60s–70s, 80s, 90s, 2000s or today. The screen announces whose era it is ("this one's for the grandparents!"). | Whoever's era it is |
 | 🀄 **Memory Tiles** | A row of Mahjong tiles shows for a few seconds, then vanishes. Pick the row that matches exactly. The wrong rows differ by just one tile. | Sharp eyes |
 
 The last round is worth **double points**, so nobody is out of it until the end.
@@ -25,7 +26,7 @@ The last round is worth **double points**, so nobody is out of it until the end.
    - Want it on the TV? Use AirPlay Screen Mirroring from the iPad to an Apple TV or AirPlay TV.
 2. Everyone points their iPhone camera at the QR code, then picks a name and a character.
    (The host can play too, using their own phone.)
-3. Optional: tap **⚙️ Options** to choose 7/10/14/21 rounds (each type comes up once in every 7, in a shuffled order, starting with a reaction round), or add family questions, one per line:
+3. Optional: tap **⚙️ Options** to choose 9/12/18/27 rounds (every 9 rounds include each type once plus a second Time Machine, in a shuffled order, starting with a reaction round; 27 rounds visits all six generations), or add family questions, one per line:
    ```
    What did Uncle Mike burn in 2019? | The turkey | The pie | His eyebrows | The tree
    Who fell asleep first last Christmas? | Grandpa | Dad | The dog | Mom
@@ -67,6 +68,7 @@ Nothing personal is stored in the repo: family questions live only on the host's
 ## Tweaking
 
 - Built-in trivia: `public/questions.js`
+- Time Machine questions by era: `public/eras.js` (add your own to any era)
 - Timings, penalties, scoring: `CONFIG` and `REACTION_POINTS` at the top of `public/engine.js`
 - Scoring: reaction rounds give 1000 / 800 / 650 / 550 … by finishing place. All the other rounds
   give 500 to 1000 for a correct answer, depending on speed.

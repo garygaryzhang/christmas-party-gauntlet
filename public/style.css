@@ -329,3 +329,11 @@ body.host .visual-small .scene span { font-size: 2rem; }
 body.host .visual-small .stroop { font-size: 4rem; }
 body.host .visual-small .seq-item { min-width: 54px; height: 58px; font-size: 1.8rem; }
 @media (max-width: 900px) { body.host .stroop { font-size: 4.5rem; } body.host .seq-item { min-width: 54px; height: 60px; font-size: 1.8rem; } body.host .scene span { font-size: 2.2rem; } }
+
+/* ----------------------------------------------------- TIME MACHINE --- */
+.era-badge { display: inline-block; background: linear-gradient(90deg, #7b2ff7, #f107a3); color: #fff; font-weight: 900; border-radius: 999px; padding: 4px 14px; font-size: 1rem; margin-left: 8px; vertical-align: middle; }
+.era-badge.big { font-size: 1.6rem; padding: 8px 22px; margin: 6px 0 0; }
+.era-who { font-size: 1.3rem; font-weight: 800; color: var(--gold); }
+.screen .era-badge { margin: 0; }
+body.host .era-badge.big { font-size: 2.6rem; padding: 12px 32px; }
+body.host .era-who { font-size: 2rem; }

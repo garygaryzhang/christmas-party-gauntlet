@@ -55,7 +55,7 @@
     if (!room) return;
     const prevPhase = state && state.phase;
     state = room.hostView();
-    if (state.phase === 'active' && prevPhase !== 'active' && state.round && state.round.type === 'trivia' && !state.round.custom) markSeen(state.round.question);
+    if (state.phase === 'active' && prevPhase !== 'active' && state.round && (state.round.type === 'trivia' || state.round.type === 'timemachine') && !state.round.custom) markSeen(state.round.question);
     render(prevPhase);
     // Each phone gets its own view (only its own answer, its own reaction delay…).
     const st = room.standings();
@@ -349,7 +349,7 @@
         ${r.multiplier > 1 ? '<div class="double" style="font-size:1.4rem">🔥 FINAL ROUND, DOUBLE POINTS 🔥</div>' : ''}
         <div class="type-icon">${T.icon}</div>
         <h1>${T.title}</h1>
-        <p class="muted">${T.rules}</p>
+        ${r.era ? `<div class="era-badge big">${esc(r.era.icon)} ${esc(r.era.label)}</div><p class="era-who">${esc(r.era.who)}</p>` : `<p class="muted">${T.rules}</p>`}
         <div class="cd-big js-cd"></div>
       </div>`;
     XG.setDeadline(s.msLeft);
@@ -374,7 +374,7 @@
       app.innerHTML = `
         <div class="host-q">
           <div class="status-line">
-            <span>${TYPES[r.type].icon} Round ${r.number}/${r.total}${r.multiplier > 1 ? ' · 🔥 Double points' : ''} ${r.custom ? '<span class="custom-tag">FAMILY QUESTION</span>' : ''}</span>
+            <span>${TYPES[r.type].icon} Round ${r.number}/${r.total}${r.multiplier > 1 ? ' · 🔥 Double points' : ''} ${r.custom ? '<span class="custom-tag">FAMILY QUESTION</span>' : ''}${r.era ? `<span class="era-badge">${esc(r.era.icon)} ${esc(r.era.label)}</span>` : ''}</span>
             <span class="js-cd"></span>
           </div>
           <div id="qbody"></div>
@@ -462,6 +462,7 @@
       const winners = r.results.filter((x) => x.correct);
       const fastest = winners[0];
       left = `
+        ${r.era ? `<span class="era-badge">${esc(r.era.icon)} ${esc(r.era.label)}</span>` : ''}
         <h2>${TYPES[r.type].icon} ${esc(r.type === 'memory' ? 'The tiles were…' : r.question)}</h2>
         ${r.display ? `<div class="visual-small">${XG.promptVisual(r)}</div>` : ''}
         <div class="opts ${r.type === 'memory' ? 'col' : ''} ${r.type === 'stroop' ? 'neutral' : ''}" style="margin-top:12px">${r.options.map((o, i) => `

@@ -54,12 +54,29 @@ for (const n of E.ROUND_CHOICES) {
   assert.equal(s.length, n);
   assert.equal(s[0], 'reaction', 'reaction opens the game');
   assert.ok(s.every((t, i) => i === 0 || t !== s[i - 1]), 'no type twice in a row');
-  assert.equal(new Set(s.slice(0, 7)).size, 7, 'every type in the first 7 rounds');
+  if (n >= 9) {
+    assert.equal(new Set(s.slice(0, 9)).size, E.ROUND_TYPES.length, 'every type in each block of 9');
+    assert.equal(s.slice(0, 9).filter((t) => t === 'timemachine').length, 2, 'two Time Machine rounds per block');
+  }
 }
 console.log('✓ schedules');
 
+// Time Machine eras: every question valid, no duplicates anywhere.
+const allQ = new Set(Q.map((q) => q.q));
+for (const era of E.ERAS) {
+  assert.ok(era.icon && era.label && era.who);
+  assert.ok(era.questions.length >= 12, `${era.label} has enough questions`);
+  for (const q of era.questions) {
+    assert.equal(q.wrong.length, 3, q.q);
+    assert.equal(new Set([q.a, ...q.wrong]).size, 4, q.q);
+    assert.ok(!allQ.has(q.q), `duplicate question: ${q.q}`);
+    allQ.add(q.q);
+  }
+}
+console.log(`✓ ${E.ERAS.length} eras, ${E.ERAS.reduce((n, e) => n + e.questions.length, 0)} Time Machine questions`);
+
 (async () => {
-  let room = new Room({ rounds: 7, triviaText: 'What did Uncle Mike burn in 2019? | The turkey | The pie | The tree | His eyebrows\nbad line', onUpdate() {} });
+  let room = new Room({ rounds: 9, triviaText: 'What did Uncle Mike burn in 2019? | The turkey | The pie | The tree | His eyebrows\nbad line', onUpdate() {} });
   assert.match(room.code, /^[A-Z]{4}$/);
   assert.equal(room.customTrivia.length, 1);
 
@@ -80,7 +97,8 @@ console.log('✓ schedules');
   assert.ok(fresh.every((q) => !room.seenTrivia.includes(q.q)), 'unseen questions come first');
   assert.deepEqual([...new Set(room.schedule)].sort(), [...E.ROUND_TYPES].sort());
 
-  for (let n = 1; n <= 7; n++) {
+  const erasSeen = [];
+  for (let n = 1; n <= 9; n++) {
     assert.equal(room.phase, 'intro');
     assert.equal(room.playerView(g).round.question, undefined, 'question hidden during intro');
     await until(() => room.phase === 'active');
@@ -88,7 +106,7 @@ console.log('✓ schedules');
     const view = room.playerView(g).round;
     assert.equal(view.number, n);
     assert.equal(view.correct, undefined, 'answer not leaked during the question');
-    const mult = n === 7 ? 2 : 1;
+    const mult = n === 9 ? 2 : 1;
     assert.equal(r.multiplier, mult);
     const dadOffline = n === 3; // Dad's phone locks in round 3: the round must not wait for him
     if (dadOffline) room.setConnected(d, false);
@@ -103,6 +121,7 @@ console.log('✓ schedules');
       if (!dadOffline) expected[d] += 1000 * mult;
     } else {
       if (r.type === 'trivia') assert.equal(view.question, 'What did Uncle Mike burn in 2019?', 'family question first');
+      if (r.type === 'timemachine') { assert.ok(view.era && view.era.label); erasSeen.push(view.era.label); }
       if (r.type === 'memory') assert.ok(room.playerView(g).msLeft > r.limitMs, 'memorize time comes first');
       if (['stroop', 'count', 'sequence'].includes(r.type)) assert.ok(view.display, 'brain games send their picture');
       const right = r.q.correct;
@@ -130,13 +149,16 @@ console.log('✓ schedules');
     room.next();
   }
   assert.equal(room.phase, 'final');
+  assert.equal(erasSeen.length, 2);
+  assert.notEqual(erasSeen[0], erasSeen[1], 'Time Machine visits different generations');
+  console.log('✓ Time Machine eras this game:', erasSeen.join(', '));
   const order = Object.entries(expected).sort((a, b) => b[1] - a[1]).map(([id]) => id);
   assert.deepEqual(room.standings().map((p) => p.id), order);
   console.log('✓ final', room.standings().map((p) => `${p.name} ${p.score}`).join(', '));
   room.destroy();
 
   // Restoring mid-question scores what came in instead of hanging.
-  const r3 = new Room({ rounds: 7, onUpdate() {} });
+  const r3 = new Room({ rounds: 9, onUpdate() {} });
   const p1 = r3.join({ name: 'A' }).playerId;
   r3.join({ name: 'B' });
   r3.start();

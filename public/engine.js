@@ -4,9 +4,9 @@
  * directly, so no server is needed. It also loads in Node for the tests.
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./questions.js'));
-  else root.GameEngine = factory(root.XG_QUESTIONS);
-})(typeof self !== 'undefined' ? self : this, function (TRIVIA_BANK) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./questions.js'), require('./eras.js'));
+  else root.GameEngine = factory(root.XG_QUESTIONS, root.XG_ERAS);
+})(typeof self !== 'undefined' ? self : this, function (TRIVIA_BANK, ERAS) {
   'use strict';
 
   const CONFIG = {
@@ -27,8 +27,8 @@
     minHumanMs: 100,          // faster than this is anticipation: counts as a false start
     maxPlayers: 30,
   };
-  const ROUND_TYPES = ['reaction', 'math', 'trivia', 'memory', 'stroop', 'count', 'sequence'];
-  const ROUND_CHOICES = [7, 10, 14, 21];
+  const ROUND_TYPES = ['reaction', 'math', 'trivia', 'timemachine', 'memory', 'stroop', 'count', 'sequence'];
+  const ROUND_CHOICES = [9, 12, 18, 27];
   const REACTION_POINTS = [1000, 800, 650, 550, 450, 400, 350, 300];
   const AVATARS = ['🎅', '🤶', '🦌', '⛄', '🎄', '🧝', '🍪', '🎁', '🔔', '⭐', '🐧', '🍭', '🧦', '❄️', '🐻‍❄️', '🕯️'];
   const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O
@@ -115,16 +115,20 @@
     };
   }
 
-  // Every game type once per block of 7, shuffled; a reaction round always opens the game,
+  // Each block of 9 rounds has every game type once, plus a second Time Machine (so more
+  // generations get their turn), in a shuffled order. A reaction round always opens the game,
   // and the same type never comes twice in a row.
+  const BLOCK = [...ROUND_TYPES, 'timemachine'];
   function makeSchedule(n) {
     const out = [];
     while (out.length < n) {
       let block;
-      do {
-        block = shuffle(ROUND_TYPES);
+      for (;;) {
+        block = shuffle(BLOCK);
         if (out.length === 0) block = ['reaction', ...block.filter((t) => t !== 'reaction')];
-      } while (out.length && block[0] === out[out.length - 1]);
+        const all = [...out, ...block];
+        if (all.every((t, i) => i === 0 || t !== all[i - 1])) break;
+      }
       out.push(...block);
     }
     return out.slice(0, n);
@@ -227,7 +231,7 @@
       this.code = o.code || makeCode();
       this.onUpdate = o.onUpdate || (() => {});
       this.players = new Map();
-      this.settings = { rounds: ROUND_CHOICES.includes(Number(o.rounds)) ? Number(o.rounds) : 10 };
+      this.settings = { rounds: ROUND_CHOICES.includes(Number(o.rounds)) ? Number(o.rounds) : 12 };
       this.customTrivia = parseCustomTrivia(o.triviaText);
       this.phase = 'lobby';
       this.phaseEndsAt = null;
@@ -247,6 +251,7 @@
         code: this.code, settings: this.settings, customTrivia: this.customTrivia,
         phase: this.phase, schedule: this.schedule, roundIndex: this.roundIndex,
         triviaQueue: this.triviaQueue.slice(0, 40), prevRanks: this.prevRanks,
+        eraOrder: this.eraOrder, eraQueues: this.eraQueues,
         players: [...this.players.values()].map(({ id, name, avatar, score, lastPoints, joinedAt }) => ({ id, name, avatar, score, lastPoints, joinedAt })),
         round: r && { ...r, answers: [...r.answers], delays: [...r.delays], ending: false },
       };
@@ -257,7 +262,7 @@
       Object.assign(room, {
         settings: data.settings, customTrivia: data.customTrivia || [], phase: data.phase,
         schedule: data.schedule || [], roundIndex: data.roundIndex, triviaQueue: data.triviaQueue || [],
-        prevRanks: data.prevRanks || null,
+        prevRanks: data.prevRanks || null, eraOrder: data.eraOrder, eraQueues: data.eraQueues,
       });
       for (const p of data.players || []) room.players.set(p.id, { ...p, connected: false });
       if (data.round) room.round = { ...data.round, answers: new Map(data.round.answers), delays: new Map(data.round.delays) };
@@ -326,6 +331,12 @@
       const seen = new Set(this.seenTrivia || []);
       const bank = shuffle(TRIVIA_BANK);
       this.triviaQueue = [...shuffle(this.customTrivia), ...bank.filter((q) => !seen.has(q.q)), ...bank.filter((q) => seen.has(q.q))];
+      // Time Machine: go through the generations in a shuffled order, so each gets its turn.
+      this.eraOrder = shuffle(ERAS.map((e) => e.id));
+      this.eraQueues = Object.fromEntries(ERAS.map((e) => {
+        const qs = shuffle(e.questions);
+        return [e.id, [...qs.filter((q) => !seen.has(q.q)), ...qs.filter((q) => seen.has(q.q))]];
+      }));
       this.roundIndex = -1;
       this.prevRanks = null;
       for (const p of this.players.values()) { p.score = 0; p.lastPoints = null; }
@@ -399,6 +410,14 @@
       } else if (type === 'trivia') {
         if (!this.triviaQueue.length) this.triviaQueue = shuffle(TRIVIA_BANK);
         round.q = triviaRound(this.triviaQueue.shift());
+        round.limitMs = CONFIG.triviaLimitMs;
+      } else if (type === 'timemachine') {
+        if (!this.eraOrder || !this.eraOrder.length) this.eraOrder = shuffle(ERAS.map((e) => e.id));
+        const eraId = this.eraOrder.shift();
+        const era = ERAS.find((e) => e.id === eraId) || ERAS[0];
+        this.eraQueues = this.eraQueues || {};
+        if (!this.eraQueues[era.id] || !this.eraQueues[era.id].length) this.eraQueues[era.id] = shuffle(era.questions);
+        round.q = { ...triviaRound(this.eraQueues[era.id].shift()), era: { icon: era.icon, label: era.label, who: era.who } };
         round.limitMs = CONFIG.triviaLimitMs;
       } else if (type === 'memory') {
         // Rows get longer as the game goes on: 4, 4, 5, 5, 6…
@@ -517,6 +536,7 @@
       const r = this.round;
       if (!r) return null;
       const o = { id: r.id, type: r.type, multiplier: r.multiplier, number: this.roundIndex + 1, total: this.schedule.length };
+      if (r.q && r.q.era) o.era = r.q.era; // shown on the intro screen too: "this one's for the grandparents!"
       if (r.q && this.phase !== 'intro') {
         o.question = r.q.text;
         o.options = r.q.options;
@@ -565,5 +585,5 @@
     }
   }
 
-  return { Room, CONFIG, ROUND_TYPES, ROUND_CHOICES, AVATARS, parseCustomTrivia, makeCode, makeMath, makeMemory, makeStroop, makeCount, makeSequence, makeSchedule };
+  return { Room, CONFIG, ROUND_TYPES, BLOCK, ERAS, ROUND_CHOICES, AVATARS, parseCustomTrivia, makeCode, makeMath, makeMemory, makeStroop, makeCount, makeSequence, makeSchedule };
 });

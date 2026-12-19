@@ -195,7 +195,7 @@
         ${r.multiplier > 1 ? '<div class="double">🔥 Final round, double points!</div>' : ''}
         <div class="type-icon">${T.icon}</div>
         <h1>${T.title}</h1>
-        <p class="muted">${T.rules}</p>
+        ${r.era ? `<div class="era-badge big">${esc(r.era.icon)} ${esc(r.era.label)}</div><p class="era-who">${esc(r.era.who)}</p>` : `<p class="muted">${T.rules}</p>`}
         <div class="cd-big js-cd"></div>
       </div>`;
     XG.setDeadline(s.msLeft);
@@ -251,6 +251,7 @@
       <div class="screen q ${isMath ? 'math-q' : ''}">
         <div class="q-top"><span>${TYPES[r.type].icon} Round ${r.number}/${r.total}${r.multiplier > 1 ? ' · 🔥×2' : ''}</span><span class="js-cd"></span></div>
         <div class="bar"><i class="js-bar"></i></div>
+        ${r.era ? `<div class="center"><span class="era-badge">${esc(r.era.icon)} ${esc(r.era.label)}</span></div>` : ''}
         <h2 class="q-text ${isMath ? 'math' : ''} ${r.display ? 'with-visual' : ''}">${esc(prompt)}</h2>
         ${XG.promptVisual(r)}
         <div class="opts ${isMemory ? 'col' : ''} ${r.type === 'stroop' ? 'neutral' : ''} ${r.display ? 'compact' : ''}">${r.options.map((o, i) => `<button class="opt o${i} ${isMemory ? 'row-opt' : ''}" data-i="${i}"><span class="mk">${MARKERS[i]}</span>${optBody(r, o)}</button>`).join('')}</div>
