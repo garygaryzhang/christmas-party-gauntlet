@@ -337,3 +337,5 @@ body.host .visual-small .seq-item { min-width: 54px; height: 58px; font-size: 1.
 .screen .era-badge { margin: 0; }
 body.host .era-badge.big { font-size: 2.6rem; padding: 12px 32px; }
 body.host .era-who { font-size: 2rem; }
+
+.auto-cd:not(:empty) { display: inline-grid; place-items: center; min-width: 1.7em; height: 1.7em; margin-left: 6px; border-radius: 50%; background: #0004; font-variant-numeric: tabular-nums; }

@@ -19,7 +19,7 @@
   function newRoom() {
     if (room) room.destroy();
     room = new Room({
-      rounds: Number(localStorage.getItem('xg.rounds')) || 9,
+      rounds: Number(localStorage.getItem('xg.rounds')) || undefined, // the engine falls back to its default (12)
       triviaText: localStorage.getItem('xg.trivia') || '',
       onUpdate,
     });
@@ -221,6 +221,15 @@
     if ((e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight') && primary) { e.preventDefault(); primary(); }
   });
 
+  /* Auto-advance: after each round's results, count down and move on by itself. */
+  const AUTO_KEY = 'xg.autoNext';
+  const AUTO_CHOICES = [5, 10, 15, 0]; // seconds; 0 = off
+  const autoNextSec = () => { const v = localStorage.getItem(AUTO_KEY); return v === null ? 5 : Number(v); };
+  let autoTimer = null;
+  let autoLeft = 0;
+  let autoPaused = false;
+  function stopAuto() { clearInterval(autoTimer); autoTimer = null; }
+
   function setActions(html, onPrimary) {
     actions.innerHTML = html;
     primary = onPrimary || null;
@@ -243,6 +252,7 @@
     if (k !== key) {
       key = k;
       clearTimeout(memTimer);
+      stopAuto();
       document.getElementById('confetti').innerHTML = '';
       if (s.phase === 'lobby') drawLobby(s);
       else if (s.phase === 'intro') drawIntro(s);
@@ -295,6 +305,9 @@
             <label class="opt-row">Rounds
               <select id="rounds">${s.roundChoices.map((n) => `<option value="${n}" ${n === s.settings.rounds ? 'selected' : ''}>${n} rounds</option>`).join('')}</select>
             </label>
+            <label class="opt-row">Next round starts by itself after
+              <select id="autoNext">${AUTO_CHOICES.map((n) => `<option value="${n}" ${n === autoNextSec() ? 'selected' : ''}>${n ? `${n} seconds` : 'Off (tap Next)'}</option>`).join('')}</select>
+            </label>
             <div class="opt-row" style="display:block">✍️ Family trivia questions
               <textarea id="trivia" spellcheck="false" placeholder="What did Uncle Mike burn in 2019? | The turkey | The pie | His eyebrows | The tree&#10;Who fell asleep first last Christmas? | Grandpa | Dad | The dog | Mom"></textarea>
               <div class="help">One per line: <code>Question | Right answer | Wrong | Wrong | Wrong</code>. These come first in the trivia rounds. Saved on this device.</div>
@@ -309,6 +322,10 @@
       localStorage.setItem('xg.trivia', ta.value);
       clearTimeout(deb);
       deb = setTimeout(() => act.trivia(ta.value), 400);
+    });
+    document.getElementById('autoNext').addEventListener('change', (e) => {
+      localStorage.setItem(AUTO_KEY, e.target.value);
+      updateLobby(state);
     });
     document.getElementById('rounds').addEventListener('change', (e) => {
       localStorage.setItem('xg.rounds', e.target.value);
@@ -329,7 +346,8 @@
     document.getElementById('plist').innerHTML = n
       ? s.players.slice().reverse().map((p) => chip(p, 'kickable')).join('')
       : '<div class="empty">Grab your phones! 📱 Scan the code or type the link.</div>';
-    document.getElementById('optSummary').textContent = `${s.settings.rounds} rounds${s.triviaCount ? ` · ${s.triviaCount} family question${s.triviaCount === 1 ? '' : 's'}` : ''}`;
+    const auto = autoNextSec();
+    document.getElementById('optSummary').textContent = `${s.settings.rounds} rounds · ${auto ? `auto-next ${auto}s` : 'manual next'}${s.triviaCount ? ` · ${s.triviaCount} family question${s.triviaCount === 1 ? '' : 's'}` : ''}`;
     const ns = document.getElementById('netStatus');
     ns.textContent = online ? '🟢 Room is open' : '⏳ Opening room…';
     ns.className = 'status ' + (online ? 'ok' : 'wait');
@@ -480,7 +498,31 @@
         <section class="card">${left}</section>
         <section><h2>🏆 Leaderboard <span class="muted small">after round ${r.number} of ${r.total}</span></h2>${leaderboard(s.players, true)}</section>
       </div>`;
-    setActions(`<button class="btn ${last ? 'primary' : 'go'}" data-primary>${last ? 'Final results 🏆' : 'Next round ▶'}</button>`, () => act.next());
+    setActions(`
+      <button class="btn" id="pauseBtn">⏸ Pause</button>
+      <button class="btn ${last ? 'primary' : 'go'}" data-primary>${last ? 'Final results 🏆' : 'Next round ▶'} <span id="autoCd" class="auto-cd"></span></button>`,
+      () => { stopAuto(); act.next(); });
+    const pauseBtn = document.getElementById('pauseBtn');
+    const secs = autoNextSec();
+    if (!secs) { pauseBtn.remove(); return; }
+    autoPaused = false;
+    autoLeft = secs;
+    const show = () => {
+      const cd = document.getElementById('autoCd');
+      if (cd) cd.textContent = autoPaused ? '' : `${autoLeft}`;
+    };
+    show();
+    autoTimer = setInterval(() => {
+      if (autoPaused) return;
+      autoLeft--;
+      show();
+      if (autoLeft <= 0) { stopAuto(); act.next(); }
+    }, 1000);
+    pauseBtn.onclick = () => {
+      autoPaused = !autoPaused;
+      pauseBtn.textContent = autoPaused ? '▶ Resume' : '⏸ Pause';
+      show();
+    };
   }
 
   /* ------------------------------------------------------------- final --- */
