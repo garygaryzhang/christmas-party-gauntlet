@@ -232,6 +232,7 @@
     const k = screenKey(s);
     if (k !== key) {
       key = k;
+      clearTimeout(memTimer);
       document.getElementById('confetti').innerHTML = '';
       if (s.phase === 'lobby') drawLobby(s);
       else if (s.phase === 'intro') drawIntro(s);
@@ -360,23 +361,47 @@
           <div class="chips" id="alist" style="justify-content:center"></div>
         </div>`;
     } else {
-      const isMath = r.type === 'math';
       app.innerHTML = `
         <div class="host-q">
           <div class="status-line">
             <span>${TYPES[r.type].icon} Round ${r.number}/${r.total}${r.multiplier > 1 ? ' · 🔥 Double points' : ''} ${r.custom ? '<span class="custom-tag">FAMILY QUESTION</span>' : ''}</span>
             <span class="js-cd"></span>
           </div>
-          <div class="bar"><i class="js-bar"></i></div>
-          <div class="q-text ${isMath ? 'math' : ''}" style="text-align:center;font-weight:900">${esc(r.question)}</div>
-          <div class="opts">${r.options.map((o, i) => `<div class="opt o${i}"><span class="mk">${MARKERS[i]}</span><span>${esc(o)}</span></div>`).join('')}</div>
+          <div id="qbody"></div>
           <div class="status-line"><span id="acount"></span></div>
           <div class="chips" id="alist"></div>
         </div>`;
-      XG.setDeadline(s.msLeft, r.limitMs);
+      const memLeft = r.type === 'memory' ? Math.max(0, s.msLeft - r.limitMs) : 0;
+      if (memLeft > 300) {
+        // Memory round: show the tiles, then swap to the four choices when time's up.
+        document.getElementById('qbody').innerHTML = `
+          <div class="center" style="gap:14px;padding:10px 0">
+            <div class="memo-label" style="font-size:2.6rem">🀄 Memorize these tiles!</div>
+            ${XG.tileRow(r.pattern, `memo len${r.pattern.length}`)}
+          </div>`;
+        XG.setDeadline(memLeft);
+        memTimer = setTimeout(() => drawChoices(r, s.msLeft - memLeft), memLeft);
+      } else {
+        drawChoices(r, s.msLeft);
+      }
     }
     setActions('<button class="btn" data-primary>End round ⏭</button>', () => act.next());
     updateActive(s);
+  }
+
+  const optBody = (r, o) => (r.type === 'memory' ? XG.tileRow(o) : `<span>${esc(o)}</span>`);
+  let memTimer = null;
+
+  function drawChoices(r, msLeft) {
+    const isMath = r.type === 'math';
+    const isMemory = r.type === 'memory';
+    const q = document.getElementById('qbody');
+    if (!q) return;
+    q.innerHTML = `
+      <div class="bar" style="margin-bottom:22px"><i class="js-bar"></i></div>
+      <div class="q-text ${isMath ? 'math' : ''}" style="text-align:center;font-weight:900">${esc(isMemory ? 'Which row was it?' : r.question)}</div>
+      <div class="opts" style="margin-top:22px">${r.options.map((o, i) => `<div class="opt o${i} ${isMemory ? 'row-opt' : ''}"><span class="mk">${MARKERS[i]}</span>${optBody(r, o)}</div>`).join('')}</div>`;
+    XG.setDeadline(msLeft, r.limitMs);
   }
 
   function updateActive(s) {
@@ -426,10 +451,10 @@
       const winners = r.results.filter((x) => x.correct);
       const fastest = winners[0];
       left = `
-        <h2>${TYPES[r.type].icon} ${esc(r.question)}</h2>
-        <div class="opts" style="margin-top:12px">${r.options.map((o, i) => `
-          <div class="opt reveal o${i} ${i === r.correct ? 'right' : 'wrong'}">
-            <span class="count">${r.counts[i]}</span><span class="mk">${i === r.correct ? '✅' : MARKERS[i]}</span><span>${esc(o)}</span>
+        <h2>${TYPES[r.type].icon} ${esc(r.type === 'memory' ? 'The tiles were…' : r.question)}</h2>
+        <div class="opts ${r.type === 'memory' ? 'col' : ''}" style="margin-top:12px">${r.options.map((o, i) => `
+          <div class="opt reveal o${i} ${i === r.correct ? 'right' : 'wrong'} ${r.type === 'memory' ? 'row-opt' : ''}">
+            <span class="count">${r.counts[i]}</span><span class="mk">${i === r.correct ? '✅' : MARKERS[i]}</span>${optBody(r, o)}
           </div>`).join('')}</div>
         <p class="answer-line">${fastest
           ? `⚡ Fastest: <b>${esc(fastest.avatar)} ${esc(fastest.name)}</b> in ${(fastest.ms / 1000).toFixed(1)}s`

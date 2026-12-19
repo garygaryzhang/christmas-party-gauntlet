@@ -13,6 +13,9 @@
     introMs: 4000,            // "Round 3: Quick Math" splash + countdown
     mathLimitMs: 10000,
     triviaLimitMs: 15000,
+    memoryLimitMs: 10000,     // time to pick after the tiles disappear
+    memoryMsPerTile: 1000,    // how long the tiles stay up: 1 s per tile…
+    memoryExtraMs: 1500,      // …plus a little extra
     reactionMinDelay: 2000,   // random wait before a phone turns green…
     reactionMaxDelay: 5000,   // …chosen separately for every player
     reactionWindowMs: 3000,   // how long you have to tap after green
@@ -21,8 +24,8 @@
     minHumanMs: 100,          // faster than this is anticipation: counts as a false start
     maxPlayers: 30,
   };
-  const ROUND_ORDER = ['reaction', 'math', 'trivia'];
-  const ROUND_CHOICES = [3, 6, 9, 12, 15];
+  const ROUND_ORDER = ['reaction', 'math', 'trivia', 'memory'];
+  const ROUND_CHOICES = [4, 8, 12, 16];
   const REACTION_POINTS = [1000, 800, 650, 550, 450, 400, 350, 300];
   const AVATARS = ['🎅', '🤶', '🦌', '⛄', '🎄', '🧝', '🍪', '🎁', '🔔', '⭐', '🐧', '🍭', '🧦', '❄️', '🐻‍❄️', '🕯️'];
   const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O
@@ -75,6 +78,43 @@
     return out;
   }
 
+  /* Memory tiles. Ids: d1-d9 dots, b1-b9 bamboo, c1-c9 characters,
+     wE wS wW wN winds, dr dg dw dragons (red, green, white). */
+  const SUITS = ['d', 'b', 'c'];
+  const HONORS = ['wE', 'wS', 'wW', 'wN', 'dr', 'dg', 'dw'];
+  const randomTile = () => (Math.random() < 0.75 ? pick(SUITS) + randInt(1, 9) : pick(HONORS));
+  // A tile that's easy to mix up with t: a neighbouring number, the same number in another suit, or another honor.
+  function similarTile(t) {
+    if (HONORS.includes(t)) return pick(HONORS.filter((h) => h !== t));
+    const suit = t[0];
+    const n = Number(t[1]);
+    const near = [n - 1, n + 1].filter((x) => x >= 1 && x <= 9).map((x) => suit + x);
+    const other = SUITS.filter((x) => x !== suit).map((x) => x + n);
+    return pick(Math.random() < 0.6 ? near : other);
+  }
+  function makeMemory(len) {
+    const pattern = [];
+    while (pattern.length < len) { const t = randomTile(); if (!pattern.includes(t)) pattern.push(t); }
+    const key = (row) => row.join(',');
+    const seen = new Set([key(pattern)]);
+    const variants = [];
+    let guard = 0;
+    while (variants.length < 3 && guard++ < 500) {
+      const v = pattern.slice();
+      const i = randInt(0, len - 1);
+      if (Math.random() < 0.3 && i < len - 1) [v[i], v[i + 1]] = [v[i + 1], v[i]]; // two tiles swapped
+      else v[i] = similarTile(v[i]);                                               // one tile changed
+      if (new Set(v).size !== len || seen.has(key(v))) continue;
+      seen.add(key(v));
+      variants.push(v);
+    }
+    const options = shuffle([pattern, ...variants]);
+    return {
+      kind: 'memory', pattern, options, correct: options.indexOf(pattern),
+      memorizeMs: len * CONFIG.memoryMsPerTile + CONFIG.memoryExtraMs,
+    };
+  }
+
   function triviaRound(item) {
     const options = shuffle([item.a, ...item.wrong.slice(0, 3)]);
     return { text: item.q, options, correct: options.indexOf(item.a), custom: !!item.custom };
@@ -94,7 +134,7 @@
       this.code = o.code || makeCode();
       this.onUpdate = o.onUpdate || (() => {});
       this.players = new Map();
-      this.settings = { rounds: ROUND_CHOICES.includes(Number(o.rounds)) ? Number(o.rounds) : 9 };
+      this.settings = { rounds: ROUND_CHOICES.includes(Number(o.rounds)) ? Number(o.rounds) : 8 };
       this.customTrivia = parseCustomTrivia(o.triviaText);
       this.phase = 'lobby';
       this.phaseEndsAt = null;
@@ -264,6 +304,11 @@
         if (!this.triviaQueue.length) this.triviaQueue = shuffle(TRIVIA_BANK);
         round.q = triviaRound(this.triviaQueue.shift());
         round.limitMs = CONFIG.triviaLimitMs;
+      } else if (type === 'memory') {
+        // Rows get longer as the game goes on: 4, 4, 5, 5, 6…
+        const n = this.schedule.slice(0, this.roundIndex).filter((t) => t === 'memory').length;
+        round.q = makeMemory(Math.min(6, 4 + Math.floor(n / 2)));
+        round.limitMs = CONFIG.memoryLimitMs;
       }
       this.round = round;
       this._setPhase('intro', CONFIG.introMs, () => this._beginActive());
@@ -283,7 +328,7 @@
         for (const p of this.players.values()) this._delay(p.id);
         ms = CONFIG.reactionMaxDelay + CONFIG.reactionWindowMs + CONFIG.graceMs + 1000;
       } else {
-        ms = r.limitMs + CONFIG.graceMs;
+        ms = (r.q.memorizeMs || 0) + r.limitMs + CONFIG.graceMs;
       }
       this._setPhase('active', ms, () => this._endRound());
     }
@@ -372,6 +417,7 @@
         o.options = r.q.options;
         o.limitMs = r.limitMs;
         o.custom = r.q.custom;
+        if (r.q.kind === 'memory') { o.pattern = r.q.pattern; o.memorizeMs = r.q.memorizeMs; }
       }
       if (this.phase === 'results') {
         if (r.q) { o.correct = r.q.correct; o.counts = r.counts; }
@@ -413,5 +459,5 @@
     }
   }
 
-  return { Room, CONFIG, ROUND_CHOICES, AVATARS, parseCustomTrivia, makeCode };
+  return { Room, CONFIG, ROUND_CHOICES, AVATARS, parseCustomTrivia, makeCode, makeMemory };
 });

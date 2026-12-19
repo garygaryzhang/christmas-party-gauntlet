@@ -7,6 +7,7 @@ window.XG = (() => {
     reaction: { icon: '⚡', title: 'Reaction Round', rules: 'Wait for your screen to turn <b>GREEN</b>, then tap as fast as you can. Tap too early and you lose points!' },
     math: { icon: '🧮', title: 'Quick Math', rules: 'Solve it in your head. The fastest correct answer scores the most.' },
     trivia: { icon: '🎄', title: 'Christmas Trivia', rules: 'Pick the right answer. The faster you answer, the more you score.' },
+    memory: { icon: '🀄', title: 'Memory Tiles', rules: 'Memorize the Mahjong tiles before they vanish, then pick the row that matches <b>exactly</b>, in the same order.' },
   };
 
   /* ------------------------------------------------------------------------
@@ -122,6 +123,60 @@ window.XG = (() => {
     };
   }
 
+  /* ------------------------------------------------------------------------
+   * Mahjong tiles, drawn as SVG (the Unicode tile characters don't show up on most phones).
+   * Ids: d1-d9 dots, b1-b9 bamboo, c1-c9 characters, wE wS wW wN winds, dr dg dw dragons.
+   * ---------------------------------------------------------------------- */
+  const CJK = 'font-family="PingFang SC,Hiragino Sans GB,Noto Sans CJK SC,Microsoft YaHei,sans-serif" font-weight="700" text-anchor="middle" dominant-baseline="central"';
+  const CN_NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九'];
+  const DOTS = {
+    1: [[30, 42]], 2: [[30, 22], [30, 62]], 3: [[15, 17], [30, 42], [45, 67]],
+    4: [[18, 24], [42, 24], [18, 60], [42, 60]], 5: [[17, 20], [43, 20], [30, 42], [17, 64], [43, 64]],
+    6: [[19, 17], [41, 17], [19, 42], [41, 42], [19, 67], [41, 67]],
+    7: [[13, 13], [30, 21], [47, 29], [19, 50], [41, 50], [19, 69], [41, 69]],
+    8: [[19, 13], [41, 13], [19, 32], [41, 32], [19, 52], [41, 52], [19, 71], [41, 71]],
+    9: [[15, 18], [30, 18], [45, 18], [15, 42], [30, 42], [45, 42], [15, 66], [30, 66], [45, 66]],
+  };
+  const STICKS = {
+    2: [[30, 24], [30, 60]], 3: [[30, 24], [18, 60], [42, 60]], 4: [[18, 24], [42, 24], [18, 60], [42, 60]],
+    5: [[15, 24], [45, 24], [30, 42], [15, 60], [45, 60]], 6: [[15, 24], [30, 24], [45, 24], [15, 60], [30, 60], [45, 60]],
+    7: [[30, 14], [15, 42], [30, 42], [45, 42], [15, 68], [30, 68], [45, 68]],
+    8: [[12, 24], [24, 24], [36, 24], [48, 24], [12, 60], [24, 60], [36, 60], [48, 60]],
+    9: [[15, 16], [30, 16], [45, 16], [15, 42], [30, 42], [45, 42], [15, 68], [30, 68], [45, 68]],
+  };
+  const DOT_COLORS = ['#1d4e89', '#1f8a4c', '#c1121f'];
+
+  function tileFace(id) {
+    const suit = id[0];
+    const n = Number(id[1]);
+    if (suit === 'd' && n) {
+      const r = n === 1 ? 15 : n <= 4 ? 9.5 : n <= 6 ? 8.5 : 7;
+      return DOTS[n].map(([x, y], i) => {
+        const c = n === 1 ? '#c1121f' : DOT_COLORS[(i + (n % 3)) % 3];
+        return `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/><circle cx="${x}" cy="${y}" r="${r * 0.62}" fill="#fdfaf2"/><circle cx="${x}" cy="${y}" r="${r * 0.32}" fill="${c}"/>`;
+      }).join('');
+    }
+    if (suit === 'b' && n) {
+      if (n === 1) {
+        return '<rect x="25" y="10" width="10" height="64" rx="5" fill="#1f8a4c"/><rect x="25" y="30" width="10" height="3" fill="#fdfaf2"/><rect x="25" y="52" width="10" height="3" fill="#fdfaf2"/><circle cx="30" cy="12" r="7" fill="#c1121f"/>';
+      }
+      const h = n >= 7 ? 18 : 26;
+      return STICKS[n].map(([x, y], i) => {
+        const c = (n === 5 || n === 9) && i === Math.floor(n / 2) ? '#c1121f' : (n === 7 && i === 0 ? '#c1121f' : '#1f8a4c');
+        return `<rect x="${x - 3.5}" y="${y - h / 2}" width="7" height="${h}" rx="3.5" fill="${c}"/><rect x="${x - 3.5}" y="${y - 1}" width="7" height="2" fill="#fdfaf2"/>`;
+      }).join('');
+    }
+    if (suit === 'c' && n) {
+      return `<text x="30" y="27" font-size="25" fill="#1d3557" ${CJK}>${CN_NUM[n - 1]}</text><text x="30" y="61" font-size="29" fill="#c1121f" ${CJK}>萬</text>`;
+    }
+    const honor = { wE: ['東', '#1d3557'], wS: ['南', '#1d3557'], wW: ['西', '#1d3557'], wN: ['北', '#1d3557'], dr: ['中', '#c1121f'], dg: ['發', '#1f8a4c'] }[id];
+    if (honor) return `<text x="30" y="43" font-size="38" fill="${honor[1]}" ${CJK}>${honor[0]}</text>`;
+    if (id === 'dw') return '<rect x="13" y="16" width="34" height="52" rx="4" fill="none" stroke="#1d4e89" stroke-width="4"/><rect x="19" y="22" width="22" height="40" rx="2" fill="none" stroke="#1d4e89" stroke-width="2"/>';
+    return '';
+  }
+  const tileSvg = (id) => `<svg viewBox="0 0 60 88" aria-hidden="true"><rect x="2" y="8" width="56" height="78" rx="8" fill="#1f7a5a"/><rect x="2" y="2" width="56" height="80" rx="8" fill="#fdfaf2" stroke="#d8d0bb" stroke-width="1.5"/><g transform="translate(0,-1)">${tileFace(id)}</g></svg>`;
+  const tileRow = (ids, cls = '') => `<span class="tiles ${cls}">${ids.map((t) => `<span class="tile">${tileSvg(t)}</span>`).join('')}</span>`;
+
   /* Countdown timers: any element with .js-cd shows seconds left, .js-bar shrinks to zero. */
   let deadline = null;
   let total = 1;
@@ -143,5 +198,5 @@ window.XG = (() => {
   }
   setInterval(tick, 100);
 
-  return { esc, fmt, MARKERS, TYPES, hostPeerId, peerOptions, netBanner, playerLink, setDeadline, onSecond: (fn) => secListeners.push(fn) };
+  return { esc, fmt, MARKERS, TYPES, tileRow, hostPeerId, peerOptions, netBanner, playerLink, setDeadline, onSecond: (fn) => secListeners.push(fn) };
 })();

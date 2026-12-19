@@ -289,3 +289,22 @@ body.host main { min-height: 100vh; padding: 28px 36px 120px; max-width: 1500px;
   .pod .av { font-size: 3rem; }
   .action-bar { right: 12px; bottom: 12px; left: 12px; justify-content: flex-end; }
 }
+
+/* ------------------------------------------------------------ TILES --- */
+.tiles { display: flex; gap: 4px; justify-content: center; align-items: flex-end; }
+.tile { width: var(--tw, 40px); flex: none; }
+.tile svg { display: block; width: 100%; height: auto; filter: drop-shadow(0 2px 3px #0005); }
+.memo { --tw: min(19vw, 84px); margin: 18px 0 8px; }
+.memo.len5 { --tw: min(16vw, 76px); } .memo.len6 { --tw: min(13.5vw, 66px); }
+.memo-label { font-size: 1.6rem; font-weight: 900; color: var(--gold); }
+.opts.col { grid-template-columns: 1fr; gap: 10px; }
+.opt.row-opt { flex-direction: row; justify-content: flex-start; min-height: 0; padding: 10px 12px; gap: 10px; }
+.opt.row-opt .mk { font-size: 1.3rem; }
+.opt.row-opt .tiles { --tw: min(11.5vw, 48px); flex: 1; gap: 3px; }
+.picked.row-opt { width: 100%; }
+.answer-tiles { --tw: 34px; margin-top: 6px; }
+body.host .memo { --tw: 120px; gap: 12px; }
+body.host .memo.len5 { --tw: 105px; } body.host .memo.len6 { --tw: 92px; }
+body.host .opt.row-opt .tiles { --tw: 62px; }
+body.host .opt.reveal.row-opt .tiles { --tw: 44px; }
+@media (max-width: 900px) { body.host .memo { --tw: 70px; } body.host .opt.row-opt .tiles { --tw: 36px; } }

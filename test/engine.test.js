@@ -12,7 +12,7 @@ async function until(fn, ms = 3000) {
 
 (async () => {
   let updates = 0;
-  const room = new Room({ rounds: 3, triviaText: 'What did Uncle Mike burn in 2019? | The turkey | The pie | The tree | His eyebrows\nbad line', onUpdate: () => updates++ });
+  const room = new Room({ rounds: 4, triviaText: 'What did Uncle Mike burn in 2019? | The turkey | The pie | The tree | His eyebrows\nbad line', onUpdate: () => updates++ });
   assert.match(room.code, /^[A-Z]{4}$/);
   assert.equal(room.customTrivia.length, 1);
 
@@ -62,20 +62,20 @@ async function until(fn, ms = 3000) {
   assert.deepEqual(res, { Grandma: 900, Dad: 750, Kid: 0 });
   console.log('✓ math round', m.question, res);
 
-  // Round 3 (last): family trivia first, double points; Dad drops and isn't waited for.
+  // Round 3: family trivia first; Dad drops and isn't waited for.
   room.next();
   await until(() => room.phase === 'active');
   const t = room.playerView(g).round;
   assert.equal(t.question, 'What did Uncle Mike burn in 2019?');
-  assert.equal(t.multiplier, 2);
+  assert.equal(t.multiplier, 1);
   room.setConnected(d, false);
   const ti = t.options.indexOf('The turkey');
   room.answer(g, { roundId: t.id, choice: ti, ms: 0 });
   room.answer(k, { roundId: t.id, choice: ti, ms: 15000 });
   await until(() => room.phase === 'results');
   res = Object.fromEntries(room.round.results.map((r) => [r.name, r.points]));
-  assert.deepEqual(res, { Grandma: 2000, Kid: 1000, Dad: 0 });
-  console.log('✓ trivia round: family question, double points, offline player skipped');
+  assert.deepEqual(res, { Grandma: 1000, Kid: 500, Dad: 0 });
+  console.log('✓ trivia round: family question first, offline player skipped');
 
   // Host page reload: save, restore, players rejoin with their id.
   const saved = JSON.parse(JSON.stringify(room.serialize()));
@@ -87,13 +87,33 @@ async function until(fn, ms = 3000) {
   assert.equal(room2.playerView(d).me.score, 1750);
   console.log('✓ restore after reload keeps scores');
 
+  // Round 4 (last): memory tiles, double points. Kid hasn't reconnected, so isn't waited for.
+  room2.join({ playerId: g });
+  room2.next();
+  await until(() => room2.phase === 'active');
+  const mv = room2.playerView(g);
+  const mr = mv.round;
+  assert.equal(mr.type, 'memory');
+  assert.equal(mr.multiplier, 2);
+  assert.equal(mr.pattern.length, 4);
+  assert.equal(mr.options.length, 4);
+  assert.equal(mr.correct, undefined, 'answer not leaked');
+  assert.ok(mv.msLeft > mr.limitMs, 'memorize time comes first');
+  const mi = mr.options.findIndex((o) => o.join() === mr.pattern.join());
+  room2.answer(g, { roundId: mr.id, choice: mi, ms: 1000 });
+  room2.answer(d, { roundId: mr.id, choice: (mi + 1) % 4, ms: 500 });
+  await until(() => room2.phase === 'results');
+  res = Object.fromEntries(room2.round.results.map((r) => [r.name, r.points]));
+  assert.deepEqual(res, { Grandma: 1900, Dad: 0, Kid: 0 });
+  console.log('✓ memory round', mr.pattern.join(' '), res);
+
   room2.next();
   assert.equal(room2.phase, 'final');
-  assert.deepEqual(room2.standings().map((p) => `${p.name} ${p.score}`), ['Grandma 3700', 'Dad 1750', 'Kid 1000']);
+  assert.deepEqual(room2.standings().map((p) => `${p.name} ${p.score}`), ['Grandma 4600', 'Dad 1750', 'Kid 500']);
   console.log('✓ final', room2.standings().map((p) => `${p.name} ${p.score}`).join(', '));
 
   // Restoring mid-question scores what came in instead of hanging.
-  const r3 = new Room({ rounds: 3, onUpdate() {} });
+  const r3 = new Room({ rounds: 4, onUpdate() {} });
   const p1 = r3.join({ name: 'A' }).playerId;
   r3.join({ name: 'B' });
   r3.start();

@@ -203,14 +203,18 @@
 
   /* -------------------------------------------------------- math/trivia --- */
 
+  // The content of an answer button: text, or a row of tiles in memory rounds.
+  const optBody = (r, o) => (r.type === 'memory' ? XG.tileRow(o) : `<span>${esc(o)}</span>`);
+
   function drawQuestion(s) {
     const r = s.round;
     const mine = localAnswers[r.id] || (s.answered ? { choice: s.choice } : null);
     if (mine) {
       const c = mine.choice;
+      const rowCls = r.type === 'memory' ? 'row-opt' : '';
       app.innerHTML = `
         <div class="screen center">
-          ${c != null ? `<div class="opt o${c} picked"><span class="mk">${MARKERS[c]}</span><span>${esc(r.options[c])}</span></div>` : ''}
+          ${c != null ? `<div class="opt o${c} picked ${rowCls}"><span class="mk">${MARKERS[c]}</span>${optBody(r, r.options[c])}</div>` : ''}
           <h1>Locked in! 🔒</h1>
           <p class="muted">Waiting for everyone else…</p>
           <p class="muted small" style="margin-top:10px">⏱ <span class="js-cd"></span>s</p>
@@ -218,15 +222,39 @@
       XG.setDeadline(s.msLeft, r.limitMs);
       return;
     }
+    if (r.type === 'memory') {
+      // Show the tiles for whatever is left of the memorize time (it's synced with the big screen), then hide them.
+      const memLeft = Math.max(0, s.msLeft - r.limitMs);
+      if (memLeft > 300) {
+        app.innerHTML = `
+          <div class="screen center">
+            <div class="round-no">🀄 Round ${r.number}/${r.total}${r.multiplier > 1 ? ' · 🔥×2' : ''}</div>
+            <div class="memo-label">Memorize!</div>
+            ${XG.tileRow(r.pattern, `memo len${r.pattern.length}`)}
+            <div class="cd-big js-cd"></div>
+          </div>`;
+        XG.setDeadline(memLeft);
+        const t = setTimeout(() => drawChoices(s, s.msLeft - memLeft), memLeft);
+        cleanup = () => clearTimeout(t);
+        return;
+      }
+    }
+    drawChoices(s, s.msLeft);
+  }
+
+  function drawChoices(s, msLeft) {
+    const r = s.round;
     const isMath = r.type === 'math';
+    const isMemory = r.type === 'memory';
+    const prompt = isMemory ? 'Which row did you see?' : r.question;
     app.innerHTML = `
       <div class="screen q ${isMath ? 'math-q' : ''}">
         <div class="q-top"><span>${TYPES[r.type].icon} Round ${r.number}/${r.total}${r.multiplier > 1 ? ' · 🔥×2' : ''}</span><span class="js-cd"></span></div>
         <div class="bar"><i class="js-bar"></i></div>
-        <h2 class="q-text ${isMath ? 'math' : ''}">${esc(r.question)}</h2>
-        <div class="opts">${r.options.map((o, i) => `<button class="opt o${i}" data-i="${i}"><span class="mk">${MARKERS[i]}</span><span>${esc(o)}</span></button>`).join('')}</div>
+        <h2 class="q-text ${isMath ? 'math' : ''}">${esc(prompt)}</h2>
+        <div class="opts ${isMemory ? 'col' : ''}">${r.options.map((o, i) => `<button class="opt o${i} ${isMemory ? 'row-opt' : ''}" data-i="${i}"><span class="mk">${MARKERS[i]}</span>${optBody(r, o)}</button>`).join('')}</div>
       </div>`;
-    XG.setDeadline(s.msLeft, r.limitMs);
+    XG.setDeadline(msLeft, r.limitMs);
 
     // Time is measured on this phone, from when the question is painted to the tap.
     let t0 = performance.now();
@@ -328,10 +356,10 @@
       else if (res.missed) { emoji = '😴'; headline = 'No tap'; }
       else { emoji = '⚡'; headline = `${res.ms} ms`; }
     } else {
-      const answer = r.options[r.correct];
+      const answer = r.type === 'memory' ? XG.tileRow(r.options[r.correct], 'answer-tiles') : `<b>${esc(r.options[r.correct])}</b>`;
       if (res.correct) { emoji = '✅'; headline = 'Correct!'; detail = `in ${(res.ms / 1000).toFixed(1)}s`; }
-      else if (res.missed) { emoji = '⏰'; headline = 'Out of time'; detail = `Answer: <b>${esc(answer)}</b>`; }
-      else { emoji = '❌'; headline = 'Not quite'; detail = `Answer: <b>${esc(answer)}</b>`; }
+      else if (res.missed) { emoji = '⏰'; headline = 'Out of time'; detail = `Answer: ${answer}`; }
+      else { emoji = '❌'; headline = 'Not quite'; detail = `Answer: ${answer}`; }
     }
     const pts = res ? res.points : 0;
     const ptsCls = pts > 0 ? 'pos' : pts < 0 ? 'neg' : 'zero';
