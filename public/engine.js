@@ -50,24 +50,21 @@
   const makeCode = () => Array.from({ length: 4 }, () => pick(CODE_LETTERS)).join('');
 
   function makeMath() {
-    const kind = pick(['+', '+', '−', '−', '×', '×', '×', '÷']);
-    let a, b, ans;
-    if (kind === '+') { a = randInt(6, 75); b = randInt(5, 49); ans = a + b; }
-    else if (kind === '−') { a = randInt(20, 99); b = randInt(3, a - 5); ans = a - b; }
-    else if (kind === '×') { a = randInt(2, 12); b = randInt(2, 12); ans = a * b; }
-    else { b = randInt(2, 10); ans = randInt(2, 12); a = b * ans; }
-
-    const wrong = new Set();
-    const nearby = kind === '×'
-      ? [ans + a, ans - a, ans + b, ans - b, ans + 1, ans - 1, ans + 2, ans + 10]
-      : [ans + 1, ans - 1, ans + 2, ans - 2, ans + 10, ans - 10, ans + 3, ans + 9];
-    for (const n of shuffle(nearby)) {
-      if (wrong.size >= 3) break;
-      if (n > 0 && n !== ans) wrong.add(n);
+    const style = pick(['+', '+', '−', '−', '×', '×', '×', '÷', 'missing', 'missing', 'half', 'double', 'three']);
+    let text, ans, plausible = [];
+    if (style === '+') { const a = randInt(6, 75), b = randInt(5, 49); ans = a + b; text = `${a} + ${b} = ?`; plausible = [ans + 10, ans - 10]; }
+    else if (style === '−') { const a = randInt(20, 99), b = randInt(3, a - 5); ans = a - b; text = `${a} − ${b} = ?`; plausible = [ans + 10, a + b]; }
+    else if (style === '×') { const a = randInt(2, 12), b = randInt(2, 12); ans = a * b; text = `${a} × ${b} = ?`; plausible = [ans + a, ans - b, a + b]; }
+    else if (style === '÷') { const b = randInt(2, 10); ans = randInt(2, 12); text = `${b * ans} ÷ ${b} = ?`; plausible = [ans + 1, b]; }
+    else if (style === 'missing') {
+      // Fill in the blank: "? + 7 = 15" or "6 × ? = 42"
+      if (Math.random() < 0.5) { const a = randInt(3, 40), b = randInt(3, 40); ans = b; text = `${a} + ? = ${a + b}`; plausible = [a + b, a]; }
+      else { const a = randInt(2, 10), b = randInt(2, 10); ans = b; text = `${a} × ? = ${a * b}`; plausible = [a, b + 1]; }
     }
-    while (wrong.size < 3) { const n = ans + randInt(-15, 15); if (n > 0 && n !== ans) wrong.add(n); }
-    const options = shuffle([ans, ...wrong]).map(String);
-    return { text: `${a} ${kind} ${b} = ?`, options, correct: options.indexOf(String(ans)) };
+    else if (style === 'half') { ans = randInt(6, 50); text = `Half of ${ans * 2} = ?`; plausible = [ans * 4, ans + 2]; }
+    else if (style === 'double') { const a = randInt(6, 60); ans = a * 2; text = `Double ${a} = ?`; plausible = [a + 2, ans + 10]; }
+    else { const a = randInt(2, 9), b = randInt(2, 9), c = randInt(2, 9); ans = a + b + c; text = `${a} + ${b} + ${c} = ?`; plausible = [ans + 1, ans - 1]; }
+    return { text, ...numberOptions(ans, plausible) };
   }
 
   function parseCustomTrivia(text) {
@@ -161,7 +158,7 @@
   }
 
   /* 🔔 Quick Count: a scatter of Christmas emoji. How many of one kind? */
-  const COUNT_EMOJI = ['🎅', '🦌', '⛄', '🎁', '🔔', '⭐', '🍪', '🧦', '🎄', '🕯️'];
+  const COUNT_EMOJI = ['🎅', '🦌', '⛄', '🎁', '🔔', '⭐', '🍪', '🧦', '🎄', '🕯️', '🧤', '🎀', '🍭', '🛷', '❄️', '🐧', '🌟', '🧣'];
   function makeCount() {
     const [target, ...others] = shuffle(COUNT_EMOJI);
     const nTarget = randInt(4, 11);
@@ -181,10 +178,10 @@
   }
 
   /* 🧩 What's Next?: emoji patterns (easy for kids) and number patterns (for the grown-ups). */
-  const SEQ_EMOJI = ['🎅', '🎄', '⭐', '🎁', '🦌', '⛄', '🔔', '🍪'];
+  const SEQ_EMOJI = ['🎅', '🎄', '⭐', '🎁', '🦌', '⛄', '🔔', '🍪', '🧦', '🍭', '❄️', '🐧', '🛷', '🎀'];
   function makeSequence() {
     if (Math.random() < 0.45) {
-      const unit = pick(['AB', 'ABC', 'AAB', 'ABB', 'ABCB', 'AABB']);
+      const unit = pick(['AB', 'ABC', 'AAB', 'ABB', 'ABCB', 'AABB', 'ABCD', 'AABC', 'ABAC']);
       const letters = [...new Set(unit)];
       const pool = shuffle(SEQ_EMOJI);
       const map = Object.fromEntries(letters.map((l, i) => [l, pool[i]]));
@@ -197,12 +194,15 @@
     }
     let seq;
     let plausible = [];
-    const kind = pick(['up', 'down', 'double', 'zigzag', 'squares', 'growing']);
+    const kind = pick(['up', 'down', 'double', 'zigzag', 'squares', 'growing', 'tens', 'halves', 'odds']);
     if (kind === 'up') { const a = randInt(1, 20), d = randInt(2, 9); seq = [0, 1, 2, 3, 4, 5].map((i) => a + i * d); plausible = [seq[5] + 1, seq[5] - 1]; }
     else if (kind === 'down') { const d = randInt(2, 9), a = randInt(6 * d + 5, 99); seq = [0, 1, 2, 3, 4, 5].map((i) => a - i * d); plausible = [seq[5] + 1, seq[5] - 1]; }
     else if (kind === 'double') { const a = randInt(1, 5); seq = [0, 1, 2, 3, 4, 5].map((i) => a * 2 ** i); plausible = [seq[4] + (seq[4] - seq[3]), seq[4] * 3]; }
     else if (kind === 'zigzag') { const a = randInt(1, 10), p = randInt(3, 7), m = randInt(1, p - 1); seq = [a]; for (let i = 1; i < 6; i++) seq.push(seq[i - 1] + (i % 2 ? p : -m)); plausible = [seq[4] - m, seq[4] + p + p]; }
     else if (kind === 'squares') { const k = randInt(1, 4); seq = [0, 1, 2, 3, 4, 5].map((i) => (k + i) ** 2); plausible = [seq[4] + (seq[4] - seq[3]), seq[5] + 1]; }
+    else if (kind === 'tens') { const a = randInt(1, 9), d = pick([10, 20, 25, 50]); seq = [0, 1, 2, 3, 4, 5].map((i) => a + i * d); plausible = [seq[5] + 1, seq[5] - d + 1]; }
+    else if (kind === 'halves') { const end = randInt(1, 6); seq = [5, 4, 3, 2, 1, 0].map((i) => end * 2 ** i); plausible = [seq[4] - 2, seq[4] / 2 + 1]; }
+    else if (kind === 'odds') { const a = randInt(0, 10) * 2 + 1, d = pick([2, 4]); seq = [0, 1, 2, 3, 4, 5].map((i) => a + i * d); plausible = [seq[5] + 1, seq[5] - 1]; }
     else { const a = randInt(1, 10); seq = [a]; for (let i = 1; i < 6; i++) seq.push(seq[i - 1] + i); plausible = [seq[4] + 4, seq[4] + 6]; }
     const ans = seq[5];
     return { kind: 'sequence', text: 'What comes next?', display: { items: seq.slice(0, 5).map(String) }, ...numberOptions(ans, plausible) };
@@ -322,7 +322,10 @@
       const n = this.settings.rounds;
       this.schedule = makeSchedule(n);
       // Family questions first (they're the best part), then the built-in bank.
-      this.triviaQueue = [...shuffle(this.customTrivia), ...shuffle(TRIVIA_BANK)];
+      // Questions this iPad hasn't asked before come before ones it has.
+      const seen = new Set(this.seenTrivia || []);
+      const bank = shuffle(TRIVIA_BANK);
+      this.triviaQueue = [...shuffle(this.customTrivia), ...bank.filter((q) => !seen.has(q.q)), ...bank.filter((q) => seen.has(q.q))];
       this.roundIndex = -1;
       this.prevRanks = null;
       for (const p of this.players.values()) { p.score = 0; p.lastPoints = null; }
@@ -562,5 +565,5 @@
     }
   }
 
-  return { Room, CONFIG, ROUND_TYPES, ROUND_CHOICES, AVATARS, parseCustomTrivia, makeCode, makeMemory, makeStroop, makeCount, makeSequence, makeSchedule };
+  return { Room, CONFIG, ROUND_TYPES, ROUND_CHOICES, AVATARS, parseCustomTrivia, makeCode, makeMath, makeMemory, makeStroop, makeCount, makeSequence, makeSchedule };
 });

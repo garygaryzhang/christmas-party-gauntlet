@@ -41,11 +41,21 @@
     }
   }
 
+  // Remember trivia questions this iPad has already asked, so the next game picks new ones first.
+  const SEEN_KEY = 'xg.seenTrivia';
+  function loadSeen() { try { return JSON.parse(localStorage.getItem(SEEN_KEY)) || []; } catch { return []; } }
+  function markSeen(question) {
+    const seen = loadSeen().filter((q) => q !== question);
+    seen.push(question);
+    localStorage.setItem(SEEN_KEY, JSON.stringify(seen.slice(-500)));
+  }
+
   let saveTimer = null;
   function onUpdate() {
     if (!room) return;
     const prevPhase = state && state.phase;
     state = room.hostView();
+    if (state.phase === 'active' && prevPhase !== 'active' && state.round && state.round.type === 'trivia' && !state.round.custom) markSeen(state.round.question);
     render(prevPhase);
     // Each phone gets its own view (only its own answer, its own reaction delay…).
     const st = room.standings();
@@ -145,7 +155,7 @@
 
   // Host actions call the engine directly.
   const act = {
-    start: () => room.start(),
+    start: () => { room.seenTrivia = loadSeen(); room.start(); },
     next: () => room.next(),
     finish: () => room.finish(),
     lobby: () => room.toLobby(),

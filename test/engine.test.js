@@ -24,7 +24,30 @@ for (let i = 0; i < 1000; i++) {
   const s = E.makeStroop();
   assert.notEqual(s.options[s.correct].toUpperCase(), s.display.word, 'stroop ink differs from the word');
 }
-console.log('✓ question generators');
+// Every math question's marked answer really is the answer.
+function solveMath(text) {
+  let m;
+  if ((m = text.match(/^Half of (\d+) = \?$/))) return m[1] / 2;
+  if ((m = text.match(/^Double (\d+) = \?$/))) return m[1] * 2;
+  if ((m = text.match(/^(\d+) \+ \? = (\d+)$/))) return m[2] - m[1];
+  if ((m = text.match(/^(\d+) × \? = (\d+)$/))) return m[2] / m[1];
+  const expr = text.replace(' = ?', '').replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-');
+  assert.match(expr, /^[\d +*/-]+$/, `unexpected math question: ${text}`);
+  return Function(`return (${expr})`)();
+}
+const styles = new Set();
+for (let i = 0; i < 5000; i++) {
+  const q = E.makeMath();
+  assert.equal(new Set(q.options).size, 4);
+  assert.equal(String(solveMath(q.text)), q.options[q.correct], q.text);
+  assert.ok(q.options.every((o) => Number(o) >= 0));
+  styles.add(q.text.replace(/\d+/g, 'n'));
+}
+assert.ok(styles.size >= 8, 'math has variety');
+const Q = require('../public/questions.js');
+assert.ok(Q.length >= 130);
+assert.equal(new Set(Q.map((q) => q.q)).size, Q.length, 'no duplicate trivia');
+console.log(`✓ question generators (${styles.size} math styles, ${Q.length} trivia questions)`);
 
 for (const n of E.ROUND_CHOICES) {
   const s = E.makeSchedule(n);
@@ -50,7 +73,11 @@ console.log('✓ schedules');
   assert.equal(room.players.get(k).name, 'Kid');
 
   const expected = { [g]: 0, [k]: 0, [d]: 0 };
+  // Questions already asked on this iPad go to the back of the queue.
+  room.seenTrivia = Q.slice(0, 100).map((q) => q.q);
   room.start();
+  const fresh = room.triviaQueue.slice(1, Q.length - 100 + 1);
+  assert.ok(fresh.every((q) => !room.seenTrivia.includes(q.q)), 'unseen questions come first');
   assert.deepEqual([...new Set(room.schedule)].sort(), [...E.ROUND_TYPES].sort());
 
   for (let n = 1; n <= 7; n++) {
