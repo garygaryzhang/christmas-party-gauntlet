@@ -11,7 +11,7 @@ window.XG = (() => {
     count: { icon: '🔔', title: 'Quick Count', rules: 'Lots of Christmas things on screen! Count the ones asked for, then tap the number.' },
     sequence: { icon: '🧩', title: "What's Next?", rules: 'Spot the pattern and pick what comes next.' },
     timemachine: { icon: '⏳', title: 'Time Machine', rules: 'A question from one generation’s childhood. Whose era is it?' },
-    memory: { icon: '🀄', title: 'Memory Tiles', rules: 'Memorize the Mahjong tiles before they vanish, then pick the row that matches <b>exactly</b>, in the same order.' },
+    memory: { icon: '🧠', title: 'Memory Game', rules: 'Memorize the row before it vanishes, then pick the row that matches <b>exactly</b>, in the same order.' },
   };
 
   /* ------------------------------------------------------------------------
@@ -178,7 +178,25 @@ window.XG = (() => {
     if (id === 'dw') return '<rect x="13" y="16" width="34" height="52" rx="4" fill="none" stroke="#1d4e89" stroke-width="4"/><rect x="19" y="22" width="22" height="40" rx="2" fill="none" stroke="#1d4e89" stroke-width="2"/>';
     return '';
   }
-  const tileSvg = (id) => `<svg viewBox="0 0 60 88" aria-hidden="true"><rect x="2" y="8" width="56" height="78" rx="8" fill="#1f7a5a"/><rect x="2" y="2" width="56" height="80" rx="8" fill="#fdfaf2" stroke="#d8d0bb" stroke-width="1.5"/><g transform="translate(0,-1)">${tileFace(id)}</g></svg>`;
+  const MAHJONG_BACK = '<rect x="2" y="8" width="56" height="78" rx="8" fill="#1f7a5a"/><rect x="2" y="2" width="56" height="80" rx="8" fill="#fdfaf2" stroke="#d8d0bb" stroke-width="1.5"/>';
+  const CARD_BACK = '<rect x="2" y="5" width="56" height="81" rx="8" fill="#0004"/><rect x="2" y="2" width="56" height="80" rx="8" fill="#ffffff" stroke="#cfd6e0" stroke-width="1.5"/>';
+  const SANS = 'text-anchor="middle" dominant-baseline="central" font-family="-apple-system,system-ui,sans-serif" font-weight="800"';
+  // Memory items: Mahjong tiles, or "e:<emoji>", "n:<digit>", "k:<rank><suit>" (playing card).
+  function tileSvg(id) {
+    let face;
+    let back = CARD_BACK;
+    if (id.startsWith('e:')) face = `<text x="30" y="44" font-size="38" text-anchor="middle" dominant-baseline="central">${esc(id.slice(2))}</text>`;
+    else if (id.startsWith('n:')) face = `<text x="30" y="44" font-size="50" fill="#1d3557" ${SANS}>${esc(id.slice(2))}</text>`;
+    else if (id.startsWith('k:')) {
+      const rank = id.slice(2, -1);
+      const suit = id.slice(-1);
+      const c = suit === '♥' || suit === '♦' ? '#d62828' : '#1b1b1b';
+      face = `<text x="${rank === '10' ? 15 : 13}" y="15" font-size="${rank === '10' ? 15 : 17}" fill="${c}" ${SANS}>${esc(rank)}</text>`
+        + `<text x="13" y="31" font-size="13" fill="${c}" ${SANS}>${suit}</text>`
+        + `<text x="33" y="54" font-size="38" fill="${c}" ${SANS}>${suit}</text>`;
+    } else { back = MAHJONG_BACK; face = tileFace(id); }
+    return `<svg viewBox="0 0 60 88" aria-hidden="true">${back}<g transform="translate(0,-1)">${face}</g></svg>`;
+  }
   const tileRow = (ids, cls = '') => `<span class="tiles ${cls}">${ids.map((t) => `<span class="tile">${tileSvg(t)}</span>`).join('')}</span>`;
 
   /* The picture part of a brain-game question (the colored word, the emoji scatter, the pattern). */

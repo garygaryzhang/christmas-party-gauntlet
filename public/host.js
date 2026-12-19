@@ -224,7 +224,7 @@
   /* Auto-advance: after each round's results, count down and move on by itself. */
   const AUTO_KEY = 'xg.autoNext';
   const AUTO_CHOICES = [5, 10, 15, 0]; // seconds; 0 = off
-  const autoNextSec = () => { const v = localStorage.getItem(AUTO_KEY); return v === null ? 5 : Number(v); };
+  const autoNextSec = () => { const v = localStorage.getItem(AUTO_KEY); return v === null ? 10 : Number(v); };
   let autoTimer = null;
   let autoLeft = 0;
   let autoPaused = false;
@@ -367,7 +367,7 @@
         ${r.multiplier > 1 ? '<div class="double" style="font-size:1.4rem">🔥 FINAL ROUND, DOUBLE POINTS 🔥</div>' : ''}
         <div class="type-icon">${T.icon}</div>
         <h1>${T.title}</h1>
-        ${r.era ? `<div class="era-badge big">${esc(r.era.icon)} ${esc(r.era.label)}</div><p class="era-who">${esc(r.era.who)}</p>` : `<p class="muted">${T.rules}</p>`}
+        ${r.era ? `<div class="era-badge big">${esc(r.era.icon)} ${esc(r.era.label)}</div><p class="era-who">${esc(r.era.who)}</p>` : r.memory ? `<div class="era-badge big">${esc(r.memory.icon)} ${esc(r.memory.label)}</div><p class="muted">${r.memory.rules}</p>` : `<p class="muted">${T.rules}</p>`}
         <div class="cd-big js-cd"></div>
       </div>`;
     XG.setDeadline(s.msLeft);
@@ -404,7 +404,7 @@
         // Memory round: show the tiles, then swap to the four choices when time's up.
         document.getElementById('qbody').innerHTML = `
           <div class="center" style="gap:14px;padding:10px 0">
-            <div class="memo-label" style="font-size:2.6rem">🀄 Memorize these tiles!</div>
+            <div class="memo-label" style="font-size:2.6rem">${esc(r.memory ? r.memory.icon : '🀄')} Memorize the ${esc(r.memory ? r.memory.label.toLowerCase() : 'tiles')}!</div>
             ${XG.tileRow(r.pattern, `memo len${r.pattern.length}`)}
           </div>`;
         XG.setDeadline(memLeft);
@@ -481,7 +481,7 @@
       const fastest = winners[0];
       left = `
         ${r.era ? `<span class="era-badge">${esc(r.era.icon)} ${esc(r.era.label)}</span>` : ''}
-        <h2>${TYPES[r.type].icon} ${esc(r.type === 'memory' ? 'The tiles were…' : r.question)}</h2>
+        <h2>${TYPES[r.type].icon} ${esc(r.type === 'memory' ? (r.memory ? r.memory.reveal : 'The tiles were…') : r.question)}</h2>
         ${r.display ? `<div class="visual-small">${XG.promptVisual(r)}</div>` : ''}
         <div class="opts ${r.type === 'memory' ? 'col' : ''} ${r.type === 'stroop' ? 'neutral' : ''}" style="margin-top:12px">${r.options.map((o, i) => `
           <div class="opt reveal o${i} ${i === r.correct ? 'right' : 'wrong'} ${r.type === 'memory' ? 'row-opt' : ''}">

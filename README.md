@@ -14,7 +14,7 @@ Every game mixes eight kinds of round, from fast thumbs to brain teasers, so eve
 | 🔔 **Quick Count** | A scatter of Christmas emoji. "How many 🎅?" Count fast, tap the number. | Sharp eyes |
 | 🧩 **What's Next?** | Spot the pattern: `🎅🎄🎄🎅🎄🎄 → ?` or `2, 5, 3, 6, 4 → ?` | Kids (emoji), grown-ups (numbers) |
 | ⏳ **Time Machine** | A question from one generation's childhood: 1940s–50s, 60s–70s, 80s, 90s, 2000s or today. The screen announces whose era it is ("this one's for the grandparents!"). | Whoever's era it is |
-| 🀄 **Memory Tiles** | A row of Mahjong tiles shows for a few seconds, then vanishes. Pick the row that matches exactly. The wrong rows differ by just one tile. | Sharp eyes |
+| 🧠 **Memory Game** | A row of things shows for a few seconds, then vanishes. Pick the row that matches exactly. The wrong rows differ by just one item. Each memory round uses something different: Mahjong tiles, Christmas things, a shopping list, an animal parade, colored lights, a phone number or playing cards. | Sharp eyes |
 
 The last round is worth **double points**, so nobody is out of it until the end.
 
@@ -33,7 +33,7 @@ The last round is worth **double points**, so nobody is out of it until the end.
    ```
    Put the right answer first (the game shuffles the options). Family questions come before the
    built-in ones, and they're saved on the iPad for next time.
-4. Tap **Let the games begin**. After each round the results stay up for 5 seconds, then the next round starts by itself. Tap **⏸ Pause** to hold the results (for example, to chat about an answer), or **Next round** to skip the wait. In **⚙️ Options** you can set the wait to 5, 10 or 15 seconds, or Off to always tap Next yourself.
+4. Tap **Let the games begin**. The pace is relaxed so every age can keep up: 7 seconds to read each round's rules, then 15–25 seconds to answer. After each round the results stay up for 10 seconds, then the next round starts by itself. Tap **⏸ Pause** to hold the results (for example, to chat about an answer), or **Next round** to skip the wait. In **⚙️ Options** you can set the wait to 5, 10 or 15 seconds, or Off to always tap Next yourself.
 
 **Keep the iPad's screen on and Safari in front:** the game runs on the iPad, so if it goes to sleep
 the game pauses. (Settings → Display & Brightness → Auto-Lock → Never, just for the party.)

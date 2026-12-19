@@ -195,7 +195,7 @@
         ${r.multiplier > 1 ? '<div class="double">🔥 Final round, double points!</div>' : ''}
         <div class="type-icon">${T.icon}</div>
         <h1>${T.title}</h1>
-        ${r.era ? `<div class="era-badge big">${esc(r.era.icon)} ${esc(r.era.label)}</div><p class="era-who">${esc(r.era.who)}</p>` : `<p class="muted">${T.rules}</p>`}
+        ${r.era ? `<div class="era-badge big">${esc(r.era.icon)} ${esc(r.era.label)}</div><p class="era-who">${esc(r.era.who)}</p>` : r.memory ? `<div class="era-badge big">${esc(r.memory.icon)} ${esc(r.memory.label)}</div><p class="muted">${r.memory.rules}</p>` : `<p class="muted">${T.rules}</p>`}
         <div class="cd-big js-cd"></div>
       </div>`;
     XG.setDeadline(s.msLeft);
@@ -228,7 +228,7 @@
       if (memLeft > 300) {
         app.innerHTML = `
           <div class="screen center">
-            <div class="round-no">🀄 Round ${r.number}/${r.total}${r.multiplier > 1 ? ' · 🔥×2' : ''}</div>
+            <div class="round-no">${esc(r.memory ? r.memory.icon : '🀄')} Round ${r.number}/${r.total}${r.multiplier > 1 ? ' · 🔥×2' : ''}</div>
             <div class="memo-label">Memorize!</div>
             ${XG.tileRow(r.pattern, `memo len${r.pattern.length}`)}
             <div class="cd-big js-cd"></div>

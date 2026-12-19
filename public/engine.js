@@ -10,18 +10,18 @@
   'use strict';
 
   const CONFIG = {
-    introMs: 4000,            // "Round 3: Quick Math" splash + countdown
-    mathLimitMs: 10000,
-    triviaLimitMs: 15000,
-    memoryLimitMs: 10000,     // time to pick after the tiles disappear
-    stroopLimitMs: 8000,
-    countLimitMs: 12000,
-    sequenceLimitMs: 15000,
-    memoryMsPerTile: 1000,    // how long the tiles stay up: 1 s per tile…
-    memoryExtraMs: 1500,      // …plus a little extra
+    introMs: 7000,            // "Round 3: Quick Math" splash + rules + countdown (time to read them aloud)
+    mathLimitMs: 20000,       // answer times are generous so every age can keep up
+    triviaLimitMs: 25000,
+    memoryLimitMs: 20000,     // time to pick after the items disappear
+    stroopLimitMs: 15000,
+    countLimitMs: 20000,
+    sequenceLimitMs: 25000,
+    memoryMsPerTile: 1500,    // how long the items stay up: 1.5 s per item…
+    memoryExtraMs: 3000,      // …plus a little extra
     reactionMinDelay: 2000,   // random wait before a phone turns green…
     reactionMaxDelay: 5000,   // …chosen separately for every player
-    reactionWindowMs: 3000,   // how long you have to tap after green
+    reactionWindowMs: 4000,   // how long you have to tap after green
     graceMs: 1500,            // network slack before a round is closed
     falseStartPenalty: 200,
     minHumanMs: 100,          // faster than this is anticipation: counts as a false start
@@ -78,12 +78,11 @@
     return out;
   }
 
-  /* Memory tiles. Ids: d1-d9 dots, b1-b9 bamboo, c1-c9 characters,
-     wE wS wW wN winds, dr dg dw dragons (red, green, white). */
+  /* Memory rounds. Every memory round uses a different kind of thing to remember.
+     Item ids: Mahjong tiles are d1-d9 dots, b1-b9 bamboo, c1-c9 characters, wE wS wW wN winds,
+     dr dg dw dragons; other items are "e:<emoji>", "n:<digit>" or "k:<rank><suit>" (playing card). */
   const SUITS = ['d', 'b', 'c'];
   const HONORS = ['wE', 'wS', 'wW', 'wN', 'dr', 'dg', 'dw'];
-  const randomTile = () => (Math.random() < 0.75 ? pick(SUITS) + randInt(1, 9) : pick(HONORS));
-  // A tile that's easy to mix up with t: a neighbouring number, the same number in another suit, or another honor.
   function similarTile(t) {
     if (HONORS.includes(t)) return pick(HONORS.filter((h) => h !== t));
     const suit = t[0];
@@ -92,9 +91,63 @@
     const other = SUITS.filter((x) => x !== suit).map((x) => x + n);
     return pick(Math.random() < 0.6 ? near : other);
   }
-  function makeMemory(len) {
+  const emojiKind = (list) => {
+    const ids = list.map((e) => 'e:' + e);
+    return { random: () => pick(ids), similar: (t) => pick(ids.filter((x) => x !== t)) };
+  };
+  const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+  const CARD_SUITS = ['♠', '♥', '♦', '♣'];
+  const card = (rank, suit) => `k:${RANKS[rank]}${CARD_SUITS[suit]}`;
+  const parseCard = (t) => ({ rank: RANKS.indexOf(t.slice(2, -1)), suit: CARD_SUITS.indexOf(t.slice(-1)) });
+  const MEMORY_KINDS = {
+    mahjong: {
+      icon: '🀄', label: 'Mahjong tiles', reveal: 'The tiles were…',
+      rules: 'Memorize the Mahjong tiles before they vanish, then pick the row that matches <b>exactly</b>, in the same order.',
+      random: () => (Math.random() < 0.75 ? pick(SUITS) + randInt(1, 9) : pick(HONORS)),
+      similar: similarTile,
+    },
+    christmas: {
+      icon: '🎄', label: 'Christmas things', reveal: 'The Christmas things were…',
+      rules: 'A row of Christmas things will appear. Remember them <b>in order</b>, then pick the matching row.',
+      ...emojiKind(['🎅', '🤶', '🦌', '⛄', '🎄', '🎁', '🔔', '⭐', '🍪', '🧦', '🕯️', '🍭', '🛷', '🧸', '🎀']),
+    },
+    food: {
+      icon: '🛒', label: 'Shopping list', reveal: 'The shopping list was…',
+      rules: "Here's the shopping list! Remember the food <b>in order</b>, then pick the matching list.",
+      ...emojiKind(['🍎', '🍌', '🍇', '🍓', '🍒', '🍐', '🍊', '🍋', '🥕', '🌽', '🥦', '🍉', '🥚', '🧀', '🍞']),
+    },
+    animals: {
+      icon: '🐾', label: 'Animal parade', reveal: 'The animals were…',
+      rules: 'The animals are marching past! Remember them <b>in order</b>, then pick the matching parade.',
+      ...emojiKind(['🐶', '🐱', '🐭', '🐰', '🦊', '🐻', '🐼', '🐨', '🐯', '🦁', '🐮', '🐷', '🐸', '🐵', '🐧']),
+    },
+    colors: {
+      icon: '🎨', label: 'Colored lights', reveal: 'The lights were…',
+      rules: 'The Christmas lights light up in a row. Remember the colors <b>in order</b>, then pick the matching row.',
+      ...emojiKind(['🔴', '🟠', '🟡', '🟢', '🔵', '🟣', '🟤', '⚫', '⚪']),
+    },
+    digits: {
+      icon: '☎️', label: 'Phone number', reveal: 'The number was…',
+      rules: 'A phone number will appear. Remember the digits <b>in order</b>, then pick the matching number.',
+      random: () => 'n:' + randInt(0, 9),
+      similar: (t) => { const n = Number(t.slice(2)); return 'n:' + pick([n - 1, n + 1, n + 2, n - 2].filter((x) => x >= 0 && x <= 9)); },
+    },
+    cards: {
+      icon: '🃏', label: 'Playing cards', reveal: 'The cards were…',
+      rules: 'Some playing cards will be dealt. Remember them <b>in order</b>, then pick the matching hand.',
+      random: () => card(randInt(0, 12), randInt(0, 3)),
+      similar: (t) => {
+        const { rank, suit } = parseCard(t);
+        if (Math.random() < 0.5) return card(rank, pick([0, 1, 2, 3].filter((x) => x !== suit)));
+        return card(pick([rank - 1, rank + 1].filter((x) => x >= 0 && x <= 12)), suit);
+      },
+    },
+  };
+  const MEMORY_KIND_IDS = Object.keys(MEMORY_KINDS);
+  function makeMemory(len, kindId = 'mahjong') {
+    const kind = MEMORY_KINDS[kindId] || MEMORY_KINDS.mahjong;
     const pattern = [];
-    while (pattern.length < len) { const t = randomTile(); if (!pattern.includes(t)) pattern.push(t); }
+    while (pattern.length < len) { const t = kind.random(); if (!pattern.includes(t)) pattern.push(t); }
     const key = (row) => row.join(',');
     const seen = new Set([key(pattern)]);
     const variants = [];
@@ -102,8 +155,8 @@
     while (variants.length < 3 && guard++ < 500) {
       const v = pattern.slice();
       const i = randInt(0, len - 1);
-      if (Math.random() < 0.3 && i < len - 1) [v[i], v[i + 1]] = [v[i + 1], v[i]]; // two tiles swapped
-      else v[i] = similarTile(v[i]);                                               // one tile changed
+      if (Math.random() < 0.3 && i < len - 1) [v[i], v[i + 1]] = [v[i + 1], v[i]]; // two items swapped
+      else v[i] = kind.similar(v[i]);                                              // one item changed
       if (new Set(v).size !== len || seen.has(key(v))) continue;
       seen.add(key(v));
       variants.push(v);
@@ -112,6 +165,7 @@
     return {
       kind: 'memory', pattern, options, correct: options.indexOf(pattern),
       memorizeMs: len * CONFIG.memoryMsPerTile + CONFIG.memoryExtraMs,
+      memory: { id: kindId in MEMORY_KINDS ? kindId : 'mahjong', icon: kind.icon, label: kind.label, rules: kind.rules, reveal: kind.reveal },
     };
   }
 
@@ -251,7 +305,7 @@
         code: this.code, settings: this.settings, customTrivia: this.customTrivia,
         phase: this.phase, schedule: this.schedule, roundIndex: this.roundIndex,
         triviaQueue: this.triviaQueue.slice(0, 40), prevRanks: this.prevRanks,
-        eraOrder: this.eraOrder, eraQueues: this.eraQueues,
+        eraOrder: this.eraOrder, eraQueues: this.eraQueues, memoryOrder: this.memoryOrder,
         players: [...this.players.values()].map(({ id, name, avatar, score, lastPoints, joinedAt }) => ({ id, name, avatar, score, lastPoints, joinedAt })),
         round: r && { ...r, answers: [...r.answers], delays: [...r.delays], ending: false },
       };
@@ -262,7 +316,7 @@
       Object.assign(room, {
         settings: data.settings, customTrivia: data.customTrivia || [], phase: data.phase,
         schedule: data.schedule || [], roundIndex: data.roundIndex, triviaQueue: data.triviaQueue || [],
-        prevRanks: data.prevRanks || null, eraOrder: data.eraOrder, eraQueues: data.eraQueues,
+        prevRanks: data.prevRanks || null, eraOrder: data.eraOrder, eraQueues: data.eraQueues, memoryOrder: data.memoryOrder,
       });
       for (const p of data.players || []) room.players.set(p.id, { ...p, connected: false });
       if (data.round) room.round = { ...data.round, answers: new Map(data.round.answers), delays: new Map(data.round.delays) };
@@ -333,6 +387,7 @@
       this.triviaQueue = [...shuffle(this.customTrivia), ...bank.filter((q) => !seen.has(q.q)), ...bank.filter((q) => seen.has(q.q))];
       // Time Machine: go through the generations in a shuffled order, so each gets its turn.
       this.eraOrder = shuffle(ERAS.map((e) => e.id));
+      this.memoryOrder = shuffle(MEMORY_KIND_IDS);
       this.eraQueues = Object.fromEntries(ERAS.map((e) => {
         const qs = shuffle(e.questions);
         return [e.id, [...qs.filter((q) => !seen.has(q.q)), ...qs.filter((q) => seen.has(q.q))]];
@@ -422,7 +477,8 @@
       } else if (type === 'memory') {
         // Rows get longer as the game goes on: 4, 4, 5, 5, 6…
         const n = this.schedule.slice(0, this.roundIndex).filter((t) => t === 'memory').length;
-        round.q = makeMemory(Math.min(6, 4 + Math.floor(n / 2)));
+        if (!this.memoryOrder || !this.memoryOrder.length) this.memoryOrder = shuffle(MEMORY_KIND_IDS);
+        round.q = makeMemory(Math.min(6, 4 + Math.floor(n / 2)), this.memoryOrder.shift());
         round.limitMs = CONFIG.memoryLimitMs;
       } else if (type === 'stroop') {
         round.q = makeStroop();
@@ -536,6 +592,7 @@
       const r = this.round;
       if (!r) return null;
       const o = { id: r.id, type: r.type, multiplier: r.multiplier, number: this.roundIndex + 1, total: this.schedule.length };
+      if (r.q && r.q.memory) o.memory = r.q.memory; // which kind of memory game, for the intro screen
       if (r.q && r.q.era) o.era = r.q.era; // shown on the intro screen too: "this one's for the grandparents!"
       if (r.q && this.phase !== 'intro') {
         o.question = r.q.text;
@@ -585,5 +642,5 @@
     }
   }
 
-  return { Room, CONFIG, ROUND_TYPES, BLOCK, ERAS, ROUND_CHOICES, AVATARS, parseCustomTrivia, makeCode, makeMath, makeMemory, makeStroop, makeCount, makeSequence, makeSchedule };
+  return { Room, CONFIG, ROUND_TYPES, BLOCK, ERAS, ROUND_CHOICES, AVATARS, parseCustomTrivia, makeCode, makeMath, makeMemory, MEMORY_KINDS, makeStroop, makeCount, makeSequence, makeSchedule };
 });

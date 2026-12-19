@@ -24,6 +24,21 @@ for (let i = 0; i < 1000; i++) {
   const s = E.makeStroop();
   assert.notEqual(s.options[s.correct].toUpperCase(), s.display.word, 'stroop ink differs from the word');
 }
+// Every kind of memory game: 4 different rows of distinct items, the right one is the pattern, and
+// each wrong row differs from it in at most two places.
+for (const kind of Object.keys(E.MEMORY_KINDS)) {
+  for (let i = 0; i < 500; i++) {
+    const q = E.makeMemory(4 + (i % 3), kind);
+    assert.equal(q.memory.id, kind);
+    assert.equal(new Set(q.options.map(String)).size, 4, `${kind}: 4 different rows`);
+    assert.deepEqual(q.options[q.correct], q.pattern);
+    for (const row of q.options) {
+      assert.equal(new Set(row).size, row.length, `${kind}: no repeats in a row`);
+      assert.ok(row.filter((t, j) => t !== q.pattern[j]).length <= 2, `${kind}: wrong rows are close to the pattern`);
+    }
+  }
+}
+console.log(`✓ ${Object.keys(E.MEMORY_KINDS).length} kinds of memory game`);
 // Every math question's marked answer really is the answer.
 function solveMath(text) {
   let m;
