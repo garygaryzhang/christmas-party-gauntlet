@@ -33,7 +33,7 @@ The last round is worth **double points**, so nobody is out of it until the end.
    ```
    Put the right answer first (the game shuffles the options). Family questions come before the
    built-in ones, and they're saved on the iPad for next time.
-4. The iPad reads everything out loud: each round's name and rules, the question (and the answers in trivia rounds), then the right answer and who was fastest. Tap 🗣️ to turn the voice off or on. Tap the 🔊 button once: you should hear a chime (it also lets the iPad play sound while it's on silent). Tap **Let the games begin**. The pace is relaxed so every age can keep up: about 10 seconds to read each round's rules, then 20–35 seconds to answer. Once everyone has answered, the game waits 3 seconds and then shows the answer. **⚙️ Options → Game speed** can make it quicker (Normal) or slower still (Extra relaxed). After each round the results stay up for 15 seconds, then the next round starts by itself. Tap **⏸ Pause** to hold the results (for example, to chat about an answer), or **Next round** to skip the wait. In **⚙️ Options** you can set the wait to 5–30 seconds, or Off to always tap Next yourself.
+4. The iPad reads each question out loud in a natural recorded voice. Pick a woman's or man's voice in **⚙️ Options → Read questions aloud with** (you'll hear a sample), and tap 🗣️ to turn the voice off or on. Family questions typed in the lobby are read by the iPad's own voice. Tap the 🔊 button once: you should hear a chime (it also lets the iPad play sound while it's on silent). Tap **Let the games begin**. The pace is relaxed so every age can keep up: about 10 seconds to read each round's rules, then 20–35 seconds to answer. Once everyone has answered, the game waits 3 seconds and then shows the answer. **⚙️ Options → Game speed** can make it quicker (Normal) or slower still (Extra relaxed). After each round the results stay up for 15 seconds, then the next round starts by itself. Tap **⏸ Pause** to hold the results (for example, to chat about an answer), or **Next round** to skip the wait. In **⚙️ Options** you can set the wait to 5–30 seconds, or Off to always tap Next yourself.
 
 **Keep the iPad's screen on and Safari in front:** the game runs on the iPad, so if it goes to sleep
 the game pauses. (Settings → Display & Brightness → Auto-Lock → Never, just for the party.)
@@ -89,6 +89,9 @@ public/engine.js    game rules, rounds and scoring (also used by the tests)
 public/common.js    networking (phone ↔ host link) and shared helpers
 public/player.js, host.js, style.css
 public/questions.js built-in Christmas trivia
+public/eras.js      Time Machine questions for each generation
+public/voice.js     which recorded clips read each question
+public/voice/       the recorded clips (made by tools/make_voice.py: run it again after adding questions)
 public/vendor/      PeerJS (MIT) and qrcode-generator (MIT)
 test/engine.test.js
 ```

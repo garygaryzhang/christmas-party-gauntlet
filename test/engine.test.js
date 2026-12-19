@@ -60,6 +60,29 @@ console.log(`✓ ${Object.keys(E.MEMORY_KINDS).length} kinds of memory game`);
   r.destroy();
 }
 console.log('✓ game speeds');
+// Every built-in question has a recorded clip in every voice (run tools/make_voice.py after adding questions).
+{
+  const fs = require('fs');
+  const path = require('path');
+  const V = require('../public/voice.js');
+  const manifest = require('../public/voice/manifest.json');
+  const texts = [...require('../public/questions.js').map((q) => q.q), ...E.ERAS.flatMap((e) => e.questions.map((q) => q.q))];
+  for (let i = 0; i < 3000; i++) texts.push(E.makeMath().text, E.makeCount().text, E.makeStroop().text, E.makeSequence().text);
+  const missing = new Set();
+  for (const t of texts) {
+    for (const key of V.plan(t)) {
+      const id = manifest.clips[key];
+      if (!id) { missing.add(key); continue; }
+      for (const voice of Object.keys(manifest.voices)) {
+        assert.ok(fs.existsSync(path.join(__dirname, '..', 'public', 'voice', voice, id + '.mp3')), `clip file for ${key} (${voice})`);
+      }
+    }
+  }
+  assert.deepEqual([...missing], [], 'questions without a recording: run tools/make_voice.py');
+  assert.deepEqual(V.plan('12 × 7 = ?'), ['w:whatIs', 'n:12', 'w:times', 'n:7']);
+  assert.deepEqual(V.plan('5 + ? = 12'), ['n:5', 'w:plusWhat', 'n:12']);
+}
+console.log('✓ every question has a recording');
 // Every math question's marked answer really is the answer.
 function solveMath(text) {
   let m;

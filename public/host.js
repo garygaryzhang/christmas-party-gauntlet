@@ -246,20 +246,82 @@
   });
 
   /* ------------------------------------------------------------- voice --- */
-  /* The iPad reads each round aloud (Safari's built-in speech, no download needed): the round's
-     name and rules, the question and its answers, then the right answer and who was fastest. */
+  /* The iPad reads each question aloud. Built-in questions play clips recorded ahead of time with
+     a natural-sounding voice (public/voice/, made by tools/make_voice.py). Questions without a clip
+     (the family questions typed in the lobby) use the iPad's own voice. */
+  const VOICE_KINDS = { woman: 'Natural voice (woman)', man: 'Natural voice (man)', ipad: "iPad's own voice" };
   const speech = window.speechSynthesis;
   let voiceOn = localStorage.getItem('xg.voice') !== 'off';
-  let voice = null;
-  let speechUnlocked = false;
+  const voiceKind = () => (localStorage.getItem('xg.voiceKind') in VOICE_KINDS ? localStorage.getItem('xg.voiceKind') : 'woman');
+  let manifest = null;
+  fetch('voice/manifest.json').then((r) => (r.ok ? r.json() : null)).then((m) => { manifest = m; }).catch(() => {});
   const voiceBtn = document.getElementById('voice');
   const syncVoiceBtn = () => { voiceBtn.textContent = voiceOn ? '🗣️' : '🤐'; };
   syncVoiceBtn();
+
+  const getCtx = () => {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state !== 'running') actx.resume();
+    return actx;
+  };
+  const buffers = new Map(); // clip url -> Promise<AudioBuffer>
+  function loadClip(url) {
+    if (!buffers.has(url)) {
+      const p = fetch(url).then((r) => { if (!r.ok) throw new Error(url); return r.arrayBuffer(); })
+        .then((data) => new Promise((ok, fail) => getCtx().decodeAudioData(data, ok, fail)));
+      p.catch(() => buffers.delete(url));
+      buffers.set(url, p);
+    }
+    return buffers.get(url);
+  }
+  // The clip files for a question, or null if any piece is missing (then the iPad voice reads it).
+  function clipUrls(text, kind = voiceKind()) {
+    if (!manifest || kind === 'ipad' || !window.XG_VOICE) return null;
+    const ids = XG_VOICE.plan(text).map((k) => manifest.clips[k]);
+    return ids.every(Boolean) ? ids.map((id) => `voice/${kind}/${id}.mp3`) : null;
+  }
+  const prefetch = (text) => { const urls = text && voiceOn && clipUrls(text); if (urls) urls.forEach((u) => loadClip(u).catch(() => {})); };
+
+  let playing = [];
+  let sayToken = 0;
+  function stopVoice() {
+    sayToken++;
+    playing.forEach((src) => { try { src.stop(); } catch {} });
+    playing = [];
+    if (speech) speech.cancel();
+  }
+  async function sayQuestion(text, kind = voiceKind()) {
+    stopVoice();
+    if (!voiceOn || !text) return;
+    const token = sayToken;
+    const urls = clipUrls(text, kind);
+    if (urls) {
+      try {
+        const bufs = await Promise.all(urls.map(loadClip));
+        if (token !== sayToken) return; // the screen moved on while the clips were loading
+        const ctx = getCtx();
+        let t = ctx.currentTime + 0.05;
+        for (const buf of bufs) {
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+          src.connect(ctx.destination);
+          src.start(t);
+          playing.push(src);
+          t += buf.duration + 0.06; // pieces of a math question, played back to back
+        }
+        return;
+      } catch { if (token !== sayToken) return; }
+    }
+    speakWithIpad(text);
+  }
+
+  // The iPad's own voice, for questions without a recorded clip.
+  let ipadVoice = null;
   function pickVoice() {
     if (!speech) return;
     const vs = speech.getVoices().filter((v) => /^en[-_]/i.test(v.lang));
     const score = (v) => (/premium|enhanced/i.test(v.name) ? 4 : 0) + (/samantha|ava|karen|daniel|serena|allison/i.test(v.name) ? 2 : 0) + (/en[-_]US/i.test(v.lang) ? 1 : 0) + (v.localService ? 1 : 0);
-    voice = vs.sort((a, b) => score(b) - score(a))[0] || null;
+    ipadVoice = vs.sort((a, b) => score(b) - score(a))[0] || null;
   }
   if (speech) { pickVoice(); speech.addEventListener?.('voiceschanged', pickVoice); }
   // Turn written questions into something that sounds natural: "7 × 8 = ?" → "What is 7 times 8?"
@@ -271,32 +333,20 @@
       if (/= \?$/.test(t)) t = `What is ${t.replace(/\s*= \?$/, '')}?`;
       else t = t.replace(/\?/, 'what').replace(/=/, 'equals') + '?';
     }
-    t = t.replace(/\s*–\s*/g, ' to '); // "1940s–50s" → "1940s to 50s"
-    // ALL-CAPS words ("GREEN", "INK") would be spelled out letter by letter.
-    t = t.replace(/\b[A-Z]{3,}\b/g, (w) => w.toLowerCase());
+    t = t.replace(/\s*–\s*/g, ' to ');
+    t = t.replace(/\b[A-Z]{3,}\b/g, (w) => w.toLowerCase()); // "INK" would be spelled out letter by letter
     return t.replace(/\s+/g, ' ').trim();
   }
-  function say(parts, { interrupt = true } = {}) {
-    if (!voiceOn || !speech) return;
-    const text = (Array.isArray(parts) ? parts : [parts]).filter(Boolean).map(spoken).join('. ').replace(/([.?!])\./g, '$1');
-    if (!text) return;
-    if (interrupt) speech.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    if (voice) u.voice = voice;
-    u.lang = voice ? voice.lang : 'en-US';
-    u.rate = 0.92; // a touch slower than normal, so everyone can follow
-    u.pitch = 1;
-    u.volume = 1;
+  function speakWithIpad(text) {
+    if (!speech) return;
+    const u = new SpeechSynthesisUtterance(spoken(text));
+    if (ipadVoice) u.voice = ipadVoice;
+    u.lang = ipadVoice ? ipadVoice.lang : 'en-US';
+    u.rate = 0.92;
     speech.speak(u);
     if (speech.paused) speech.resume();
   }
-  const listOr = (arr) => (arr.length < 2 ? arr.join('') : `${arr.slice(0, -1).join(', ')}, or ${arr[arr.length - 1]}`);
-  voiceBtn.onclick = () => {
-    voiceOn = !voiceOn;
-    localStorage.setItem('xg.voice', voiceOn ? 'on' : 'off');
-    syncVoiceBtn();
-    if (voiceOn) say("Voice is on. I'll read the questions out loud."); else if (speech) speech.cancel();
-  };
+  let speechUnlocked = false;
   function unlockSpeech() {
     // iPad Safari only lets a page talk after a tap: say nothing, quietly, the first time.
     if (speechUnlocked || !speech || !voiceOn) return;
@@ -307,49 +357,20 @@
   }
   ['pointerdown', 'touchend', 'click'].forEach((ev) => document.addEventListener(ev, unlockSpeech, { capture: true }));
 
-  // What to say when a new screen appears.
+  const SAMPLE = 'Which reindeer has a glowing red nose?';
+  voiceBtn.onclick = () => {
+    voiceOn = !voiceOn;
+    localStorage.setItem('xg.voice', voiceOn ? 'on' : 'off');
+    syncVoiceBtn();
+    if (voiceOn) sayQuestion(SAMPLE); else stopVoice();
+  };
+
+  // Only the question is read: when a question appears (for memory rounds, once the tiles are gone).
   function narrate(s) {
     const r = s.round;
-    if (s.phase === 'intro' && r) {
-      const T = TYPES[r.type];
-      const parts = [`Round ${r.number} of ${r.total}`];
-      if (r.multiplier > 1) parts.push('Final round, double points');
-      parts.push(T.title);
-      if (r.era) parts.push(r.era.label, r.era.who);
-      else if (r.memory) parts.push(r.memory.label, r.memory.rules);
-      else parts.push(T.rules);
-      say(parts);
-    } else if (s.phase === 'active' && r) {
-      if (r.type === 'reaction') return say('Eyes on your phones. Wait for green, then tap!');
-      if (r.type === 'memory') return say(`Memorize the ${r.memory ? r.memory.label.toLowerCase() : 'tiles'}!`);
-      sayQuestion(r);
-    } else if (s.phase === 'results' && r && r.results) {
-      const parts = [];
-      if (r.type === 'reaction') {
-        const best = r.results.find((x) => !x.falseStart && !x.missed);
-        parts.push(best ? `Fastest finger: ${best.name}, in ${(best.ms / 1000).toFixed(2)} seconds` : 'Nobody tapped in time');
-      } else {
-        if (r.type !== 'memory') parts.push(`The answer is ${r.options[r.correct]}`);
-        const winners = r.results.filter((x) => x.correct);
-        if (!winners.length) parts.push('Nobody got that one');
-        else if (winners.length === r.results.length && winners.length > 1) parts.push(`Everyone got it! ${winners[0].name} was fastest`);
-        else parts.push(`${winners[0].name} was fastest`);
-      }
-      const lead = s.players[0];
-      if (lead && s.players.length > 1 && r.number < r.total) parts.push(`${lead.name} is in the lead`);
-      say(parts);
-    } else if (s.phase === 'final') {
-      const [a, b, c] = s.players;
-      if (!a) return;
-      say([c && `In third place, ${c.name}`, b && `In second place, ${b.name}`, `And the gold medal goes to ${a.name}! Merry Christmas everyone!`]);
-    }
-  }
-  function sayQuestion(r) {
-    if (r.type === 'memory') return say('Which row was it?');
-    const parts = [r.question];
-    if (r.type === 'sequence' && r.display) parts.push(`${r.display.items.join(', ')}, then what?`);
-    if (r.type === 'trivia' || r.type === 'timemachine') parts.push(listOr(r.options));
-    say(parts);
+    if (s.phase === 'intro' && room && room.round && room.round.q) prefetch(room.round.q.text);
+    if (s.phase !== 'active' || !r || r.type === 'reaction' || r.type === 'memory') return;
+    sayQuestion(r.question);
   }
 
   /* ----------------------------------------------------------- toolbar --- */
@@ -409,6 +430,7 @@
       key = k;
       clearTimeout(memTimer);
       stopAuto();
+      stopVoice();
       document.getElementById('confetti').innerHTML = '';
       if (s.phase === 'lobby') drawLobby(s);
       else if (s.phase === 'intro') drawIntro(s);
@@ -465,6 +487,9 @@
             <label class="opt-row">Game speed
               <select id="pace">${s.paces.map((p) => `<option value="${p}" ${p === s.settings.pace ? 'selected' : ''}>${PACE_LABELS[p] || p}</option>`).join('')}</select>
             </label>
+            <label class="opt-row">Read questions aloud with
+              <select id="voiceKind">${Object.entries(VOICE_KINDS).map(([k, label]) => `<option value="${k}" ${k === voiceKind() ? 'selected' : ''}>${label}</option>`).join('')}</select>
+            </label>
             <label class="opt-row">Next round starts by itself after
               <select id="autoNext">${AUTO_CHOICES.map((n) => `<option value="${n}" ${n === autoNextSec() ? 'selected' : ''}>${n ? `${n} seconds` : 'Off (tap Next)'}</option>`).join('')}</select>
             </label>
@@ -486,6 +511,11 @@
     document.getElementById('autoNext').addEventListener('change', (e) => {
       localStorage.setItem(AUTO_KEY, e.target.value);
       updateLobby(state);
+    });
+    document.getElementById('voiceKind').addEventListener('change', (e) => {
+      localStorage.setItem('xg.voiceKind', e.target.value);
+      if (!voiceOn) { voiceOn = true; localStorage.setItem('xg.voice', 'on'); syncVoiceBtn(); }
+      sayQuestion(SAMPLE, e.target.value); // a sample, so you can hear the voice
     });
     document.getElementById('pace').addEventListener('change', (e) => {
       localStorage.setItem('xg.pace', e.target.value);
@@ -572,7 +602,7 @@
             ${XG.tileRow(r.pattern, `memo len${r.pattern.length}`)}
           </div>`;
         XG.setDeadline(memLeft);
-        memTimer = setTimeout(() => { drawChoices(r, s.msLeft - memLeft); sayQuestion(r); }, memLeft);
+        memTimer = setTimeout(() => drawChoices(r, s.msLeft - memLeft), memLeft);
       } else {
         drawChoices(r, s.msLeft);
       }
