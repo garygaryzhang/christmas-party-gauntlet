@@ -251,8 +251,9 @@
       <div class="screen q ${isMath ? 'math-q' : ''}">
         <div class="q-top"><span>${TYPES[r.type].icon} Round ${r.number}/${r.total}${r.multiplier > 1 ? ' · 🔥×2' : ''}</span><span class="js-cd"></span></div>
         <div class="bar"><i class="js-bar"></i></div>
-        <h2 class="q-text ${isMath ? 'math' : ''}">${esc(prompt)}</h2>
-        <div class="opts ${isMemory ? 'col' : ''}">${r.options.map((o, i) => `<button class="opt o${i} ${isMemory ? 'row-opt' : ''}" data-i="${i}"><span class="mk">${MARKERS[i]}</span>${optBody(r, o)}</button>`).join('')}</div>
+        <h2 class="q-text ${isMath ? 'math' : ''} ${r.display ? 'with-visual' : ''}">${esc(prompt)}</h2>
+        ${XG.promptVisual(r)}
+        <div class="opts ${isMemory ? 'col' : ''} ${r.type === 'stroop' ? 'neutral' : ''} ${r.display ? 'compact' : ''}">${r.options.map((o, i) => `<button class="opt o${i} ${isMemory ? 'row-opt' : ''}" data-i="${i}"><span class="mk">${MARKERS[i]}</span>${optBody(r, o)}</button>`).join('')}</div>
       </div>`;
     XG.setDeadline(msLeft, r.limitMs);
 

@@ -400,7 +400,8 @@
     q.innerHTML = `
       <div class="bar" style="margin-bottom:22px"><i class="js-bar"></i></div>
       <div class="q-text ${isMath ? 'math' : ''}" style="text-align:center;font-weight:900">${esc(isMemory ? 'Which row was it?' : r.question)}</div>
-      <div class="opts" style="margin-top:22px">${r.options.map((o, i) => `<div class="opt o${i} ${isMemory ? 'row-opt' : ''}"><span class="mk">${MARKERS[i]}</span>${optBody(r, o)}</div>`).join('')}</div>`;
+      ${XG.promptVisual(r)}
+      <div class="opts ${r.type === 'stroop' ? 'neutral' : ''}" style="margin-top:22px">${r.options.map((o, i) => `<div class="opt o${i} ${isMemory ? 'row-opt' : ''}"><span class="mk">${MARKERS[i]}</span>${optBody(r, o)}</div>`).join('')}</div>`;
     XG.setDeadline(msLeft, r.limitMs);
   }
 
@@ -452,7 +453,8 @@
       const fastest = winners[0];
       left = `
         <h2>${TYPES[r.type].icon} ${esc(r.type === 'memory' ? 'The tiles were…' : r.question)}</h2>
-        <div class="opts ${r.type === 'memory' ? 'col' : ''}" style="margin-top:12px">${r.options.map((o, i) => `
+        ${r.display ? `<div class="visual-small">${XG.promptVisual(r)}</div>` : ''}
+        <div class="opts ${r.type === 'memory' ? 'col' : ''} ${r.type === 'stroop' ? 'neutral' : ''}" style="margin-top:12px">${r.options.map((o, i) => `
           <div class="opt reveal o${i} ${i === r.correct ? 'right' : 'wrong'} ${r.type === 'memory' ? 'row-opt' : ''}">
             <span class="count">${r.counts[i]}</span><span class="mk">${i === r.correct ? '✅' : MARKERS[i]}</span>${optBody(r, o)}
           </div>`).join('')}</div>

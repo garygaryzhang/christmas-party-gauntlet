@@ -3,13 +3,16 @@
 A party game for the whole family. Everyone plays on their own phone, and an iPad (or a TV, or a
 laptop) is the big screen. **No server, no app, no laptop needed:** it's just a web page.
 
-Rounds rotate between four kinds of game, and every point goes onto one shared leaderboard:
+Every game mixes seven kinds of round, from fast thumbs to brain teasers, so every age gets a chance to shine. Every point goes onto one shared leaderboard:
 
 | Round | What happens | Who usually wins |
 |---|---|---|
 | ⚡ **Reaction** | Your phone says *Wait…* for a random 2–5 s, then turns **green**. Tap as fast as you can. Tapping early is a false start and costs 200 points. | Kids and fast thumbs |
 | 🧮 **Quick Math** | `7 × 8 = ?` with 4 big buttons. Faster correct answers score more. | Anyone |
 | 🎄 **Christmas Trivia** | Multiple choice, including **your own family questions**. | Grandparents |
+| 🎨 **Color Clash** | A color word like **BLUE** shows up in a different ink. Tap the color of the *ink*, not the word. Harder than it sounds! | Anyone who stays calm |
+| 🔔 **Quick Count** | A scatter of Christmas emoji. "How many 🎅?" Count fast, tap the number. | Sharp eyes |
+| 🧩 **What's Next?** | Spot the pattern: `🎅🎄🎄🎅🎄🎄 → ?` or `2, 5, 3, 6, 4 → ?` | Kids (emoji), grown-ups (numbers) |
 | 🀄 **Memory Tiles** | A row of Mahjong tiles shows for a few seconds, then vanishes. Pick the row that matches exactly. The wrong rows differ by just one tile. | Sharp eyes |
 
 The last round is worth **double points**, so nobody is out of it until the end.
@@ -22,7 +25,7 @@ The last round is worth **double points**, so nobody is out of it until the end.
    - Want it on the TV? Use AirPlay Screen Mirroring from the iPad to an Apple TV or AirPlay TV.
 2. Everyone points their iPhone camera at the QR code, then picks a name and a character.
    (The host can play too, using their own phone.)
-3. Optional: tap **⚙️ Options** to choose 4/8/12/16 rounds, or add family questions, one per line:
+3. Optional: tap **⚙️ Options** to choose 7/10/14/21 rounds (each type comes up once in every 7, in a shuffled order, starting with a reaction round), or add family questions, one per line:
    ```
    What did Uncle Mike burn in 2019? | The turkey | The pie | His eyebrows | The tree
    Who fell asleep first last Christmas? | Grandpa | Dad | The dog | Mom
@@ -65,7 +68,7 @@ Nothing personal is stored in the repo: family questions live only on the host's
 
 - Built-in trivia: `public/questions.js`
 - Timings, penalties, scoring: `CONFIG` and `REACTION_POINTS` at the top of `public/engine.js`
-- Scoring: reaction rounds give 1000 / 800 / 650 / 550 … by finishing place. Math, trivia and memory
+- Scoring: reaction rounds give 1000 / 800 / 650 / 550 … by finishing place. All the other rounds
   give 500 to 1000 for a correct answer, depending on speed.
 
 ## Developing

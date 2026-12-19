@@ -7,6 +7,9 @@ window.XG = (() => {
     reaction: { icon: '⚡', title: 'Reaction Round', rules: 'Wait for your screen to turn <b>GREEN</b>, then tap as fast as you can. Tap too early and you lose points!' },
     math: { icon: '🧮', title: 'Quick Math', rules: 'Solve it in your head. The fastest correct answer scores the most.' },
     trivia: { icon: '🎄', title: 'Christmas Trivia', rules: 'Pick the right answer. The faster you answer, the more you score.' },
+    stroop: { icon: '🎨', title: 'Color Clash', rules: 'A color word shows up in a <b>different</b> color. Tap the color of the <b>ink</b>, not what the word says!' },
+    count: { icon: '🔔', title: 'Quick Count', rules: 'Lots of Christmas things on screen! Count the ones asked for, then tap the number.' },
+    sequence: { icon: '🧩', title: "What's Next?", rules: 'Spot the pattern and pick what comes next.' },
     memory: { icon: '🀄', title: 'Memory Tiles', rules: 'Memorize the Mahjong tiles before they vanish, then pick the row that matches <b>exactly</b>, in the same order.' },
   };
 
@@ -177,6 +180,16 @@ window.XG = (() => {
   const tileSvg = (id) => `<svg viewBox="0 0 60 88" aria-hidden="true"><rect x="2" y="8" width="56" height="78" rx="8" fill="#1f7a5a"/><rect x="2" y="2" width="56" height="80" rx="8" fill="#fdfaf2" stroke="#d8d0bb" stroke-width="1.5"/><g transform="translate(0,-1)">${tileFace(id)}</g></svg>`;
   const tileRow = (ids, cls = '') => `<span class="tiles ${cls}">${ids.map((t) => `<span class="tile">${tileSvg(t)}</span>`).join('')}</span>`;
 
+  /* The picture part of a brain-game question (the colored word, the emoji scatter, the pattern). */
+  function promptVisual(r) {
+    const d = r.display;
+    if (!d) return '';
+    if (r.type === 'stroop') return `<div class="stroop" style="color:${esc(d.ink)}">${esc(d.word)}</div>`;
+    if (r.type === 'count') return `<div class="scene">${d.items.map((it) => `<span style="left:${it.x}%;top:${it.y}%;transform:translate(-50%,-50%) rotate(${it.r}deg)">${esc(it.e)}</span>`).join('')}</div>`;
+    if (r.type === 'sequence') return `<div class="seq">${d.items.map((x) => `<span class="seq-item">${esc(x)}</span>`).join('')}<span class="seq-item ask">?</span></div>`;
+    return '';
+  }
+
   /* Countdown timers: any element with .js-cd shows seconds left, .js-bar shrinks to zero. */
   let deadline = null;
   let total = 1;
@@ -198,5 +211,5 @@ window.XG = (() => {
   }
   setInterval(tick, 100);
 
-  return { esc, fmt, MARKERS, TYPES, tileRow, hostPeerId, peerOptions, netBanner, playerLink, setDeadline, onSecond: (fn) => secListeners.push(fn) };
+  return { esc, fmt, MARKERS, TYPES, tileRow, promptVisual, hostPeerId, peerOptions, netBanner, playerLink, setDeadline, onSecond: (fn) => secListeners.push(fn) };
 })();

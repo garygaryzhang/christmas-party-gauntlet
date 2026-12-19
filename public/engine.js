@@ -14,6 +14,9 @@
     mathLimitMs: 10000,
     triviaLimitMs: 15000,
     memoryLimitMs: 10000,     // time to pick after the tiles disappear
+    stroopLimitMs: 8000,
+    countLimitMs: 12000,
+    sequenceLimitMs: 15000,
     memoryMsPerTile: 1000,    // how long the tiles stay up: 1 s per tile…
     memoryExtraMs: 1500,      // …plus a little extra
     reactionMinDelay: 2000,   // random wait before a phone turns green…
@@ -24,8 +27,8 @@
     minHumanMs: 100,          // faster than this is anticipation: counts as a false start
     maxPlayers: 30,
   };
-  const ROUND_ORDER = ['reaction', 'math', 'trivia', 'memory'];
-  const ROUND_CHOICES = [4, 8, 12, 16];
+  const ROUND_TYPES = ['reaction', 'math', 'trivia', 'memory', 'stroop', 'count', 'sequence'];
+  const ROUND_CHOICES = [7, 10, 14, 21];
   const REACTION_POINTS = [1000, 800, 650, 550, 450, 400, 350, 300];
   const AVATARS = ['🎅', '🤶', '🦌', '⛄', '🎄', '🧝', '🍪', '🎁', '🔔', '⭐', '🐧', '🍭', '🧦', '❄️', '🐻‍❄️', '🕯️'];
   const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O
@@ -115,6 +118,96 @@
     };
   }
 
+  // Every game type once per block of 7, shuffled; a reaction round always opens the game,
+  // and the same type never comes twice in a row.
+  function makeSchedule(n) {
+    const out = [];
+    while (out.length < n) {
+      let block;
+      do {
+        block = shuffle(ROUND_TYPES);
+        if (out.length === 0) block = ['reaction', ...block.filter((t) => t !== 'reaction')];
+      } while (out.length && block[0] === out[out.length - 1]);
+      out.push(...block);
+    }
+    return out.slice(0, n);
+  }
+
+  // Three wrong answers close to a number (plus any "plausible mistake" answers given first).
+  function nearNumbers(ans, plausible = [], tight = false) {
+    const wrong = [];
+    const add = (n) => { if (Number.isInteger(n) && n >= 0 && n !== ans && !wrong.includes(n) && wrong.length < 3) wrong.push(n); };
+    shuffle(plausible).slice(0, 2).forEach(add);
+    shuffle(tight ? [ans + 1, ans - 1, ans + 2, ans - 2, ans + 3, ans - 3] : [ans + 1, ans - 1, ans + 2, ans - 2, ans + 3, ans + 10, ans - 10]).forEach(add);
+    for (let k = 4; wrong.length < 3; k++) add(ans + k);
+    return wrong;
+  }
+  function numberOptions(ans, plausible, tight) {
+    const options = shuffle([ans, ...nearNumbers(ans, plausible, tight)]).map(String);
+    return { options, correct: options.indexOf(String(ans)) };
+  }
+
+  /* 🎨 Color Clash (Stroop): a color word in a different ink. Tap the ink color. */
+  const COLORS = [
+    { name: 'Red', hex: '#ff4d4d' }, { name: 'Blue', hex: '#4d9bff' }, { name: 'Green', hex: '#3ddc84' },
+    { name: 'Yellow', hex: '#ffd23f' }, { name: 'Purple', hex: '#c77dff' }, { name: 'Orange', hex: '#ff9f1c' },
+    { name: 'Pink', hex: '#ff70a6' },
+  ];
+  function makeStroop() {
+    const [word, ink, ...rest] = shuffle(COLORS);
+    // The word itself is always one of the options: that's the trap.
+    const options = shuffle([ink.name, word.name, ...rest.slice(0, 2).map((c) => c.name)]);
+    return { kind: 'stroop', text: 'What color is the INK?', display: { word: word.name.toUpperCase(), ink: ink.hex }, options, correct: options.indexOf(ink.name) };
+  }
+
+  /* 🔔 Quick Count: a scatter of Christmas emoji. How many of one kind? */
+  const COUNT_EMOJI = ['🎅', '🦌', '⛄', '🎁', '🔔', '⭐', '🍪', '🧦', '🎄', '🕯️'];
+  function makeCount() {
+    const [target, ...others] = shuffle(COUNT_EMOJI);
+    const nTarget = randInt(4, 11);
+    const total = Math.min(30, nTarget + randInt(8, 14));
+    const kinds = [...Array(nTarget).fill(target)];
+    const fillers = others.slice(0, 2);
+    while (kinds.length < total) kinds.push(pick(fillers));
+    // One item per cell of a 6×5 grid, nudged a little, so nothing overlaps.
+    const cells = shuffle(Array.from({ length: 30 }, (_, i) => i)).slice(0, total);
+    const items = shuffle(kinds).map((e, i) => ({
+      e,
+      x: Math.round(((cells[i] % 6) + 0.5) / 6 * 100 + randInt(-4, 4)),
+      y: Math.round((Math.floor(cells[i] / 6) + 0.5) / 5 * 100 + randInt(-4, 4)),
+      r: randInt(-25, 25),
+    }));
+    return { kind: 'count', text: `How many ${target}?`, display: { items }, ...numberOptions(nTarget, [nTarget + 1, nTarget - 1], true) };
+  }
+
+  /* 🧩 What's Next?: emoji patterns (easy for kids) and number patterns (for the grown-ups). */
+  const SEQ_EMOJI = ['🎅', '🎄', '⭐', '🎁', '🦌', '⛄', '🔔', '🍪'];
+  function makeSequence() {
+    if (Math.random() < 0.45) {
+      const unit = pick(['AB', 'ABC', 'AAB', 'ABB', 'ABCB', 'AABB']);
+      const letters = [...new Set(unit)];
+      const pool = shuffle(SEQ_EMOJI);
+      const map = Object.fromEntries(letters.map((l, i) => [l, pool[i]]));
+      const len = unit.length * 2 + randInt(0, unit.length - 1);
+      const items = Array.from({ length: len }, (_, i) => map[unit[i % unit.length]]);
+      const ans = map[unit[len % unit.length]];
+      const choices = [...letters.map((l) => map[l]), ...pool.slice(letters.length)].slice(0, 4);
+      const options = shuffle(choices);
+      return { kind: 'sequence', text: 'What comes next?', display: { items }, options, correct: options.indexOf(ans) };
+    }
+    let seq;
+    let plausible = [];
+    const kind = pick(['up', 'down', 'double', 'zigzag', 'squares', 'growing']);
+    if (kind === 'up') { const a = randInt(1, 20), d = randInt(2, 9); seq = [0, 1, 2, 3, 4, 5].map((i) => a + i * d); plausible = [seq[5] + 1, seq[5] - 1]; }
+    else if (kind === 'down') { const d = randInt(2, 9), a = randInt(6 * d + 5, 99); seq = [0, 1, 2, 3, 4, 5].map((i) => a - i * d); plausible = [seq[5] + 1, seq[5] - 1]; }
+    else if (kind === 'double') { const a = randInt(1, 5); seq = [0, 1, 2, 3, 4, 5].map((i) => a * 2 ** i); plausible = [seq[4] + (seq[4] - seq[3]), seq[4] * 3]; }
+    else if (kind === 'zigzag') { const a = randInt(1, 10), p = randInt(3, 7), m = randInt(1, p - 1); seq = [a]; for (let i = 1; i < 6; i++) seq.push(seq[i - 1] + (i % 2 ? p : -m)); plausible = [seq[4] - m, seq[4] + p + p]; }
+    else if (kind === 'squares') { const k = randInt(1, 4); seq = [0, 1, 2, 3, 4, 5].map((i) => (k + i) ** 2); plausible = [seq[4] + (seq[4] - seq[3]), seq[5] + 1]; }
+    else { const a = randInt(1, 10); seq = [a]; for (let i = 1; i < 6; i++) seq.push(seq[i - 1] + i); plausible = [seq[4] + 4, seq[4] + 6]; }
+    const ans = seq[5];
+    return { kind: 'sequence', text: 'What comes next?', display: { items: seq.slice(0, 5).map(String) }, ...numberOptions(ans, plausible) };
+  }
+
   function triviaRound(item) {
     const options = shuffle([item.a, ...item.wrong.slice(0, 3)]);
     return { text: item.q, options, correct: options.indexOf(item.a), custom: !!item.custom };
@@ -134,7 +227,7 @@
       this.code = o.code || makeCode();
       this.onUpdate = o.onUpdate || (() => {});
       this.players = new Map();
-      this.settings = { rounds: ROUND_CHOICES.includes(Number(o.rounds)) ? Number(o.rounds) : 8 };
+      this.settings = { rounds: ROUND_CHOICES.includes(Number(o.rounds)) ? Number(o.rounds) : 10 };
       this.customTrivia = parseCustomTrivia(o.triviaText);
       this.phase = 'lobby';
       this.phaseEndsAt = null;
@@ -227,7 +320,7 @@
     start() {
       if (!(this.phase === 'lobby' || this.phase === 'final') || this.players.size === 0) return;
       const n = this.settings.rounds;
-      this.schedule = Array.from({ length: n }, (_, i) => ROUND_ORDER[i % ROUND_ORDER.length]);
+      this.schedule = makeSchedule(n);
       // Family questions first (they're the best part), then the built-in bank.
       this.triviaQueue = [...shuffle(this.customTrivia), ...shuffle(TRIVIA_BANK)];
       this.roundIndex = -1;
@@ -309,6 +402,15 @@
         const n = this.schedule.slice(0, this.roundIndex).filter((t) => t === 'memory').length;
         round.q = makeMemory(Math.min(6, 4 + Math.floor(n / 2)));
         round.limitMs = CONFIG.memoryLimitMs;
+      } else if (type === 'stroop') {
+        round.q = makeStroop();
+        round.limitMs = CONFIG.stroopLimitMs;
+      } else if (type === 'count') {
+        round.q = makeCount();
+        round.limitMs = CONFIG.countLimitMs;
+      } else if (type === 'sequence') {
+        round.q = makeSequence();
+        round.limitMs = CONFIG.sequenceLimitMs;
       }
       this.round = round;
       this._setPhase('intro', CONFIG.introMs, () => this._beginActive());
@@ -418,6 +520,7 @@
         o.limitMs = r.limitMs;
         o.custom = r.q.custom;
         if (r.q.kind === 'memory') { o.pattern = r.q.pattern; o.memorizeMs = r.q.memorizeMs; }
+        if (r.q.display) o.display = r.q.display;
       }
       if (this.phase === 'results') {
         if (r.q) { o.correct = r.q.correct; o.counts = r.counts; }
@@ -459,5 +562,5 @@
     }
   }
 
-  return { Room, CONFIG, ROUND_CHOICES, AVATARS, parseCustomTrivia, makeCode, makeMemory };
+  return { Room, CONFIG, ROUND_TYPES, ROUND_CHOICES, AVATARS, parseCustomTrivia, makeCode, makeMemory, makeStroop, makeCount, makeSequence, makeSchedule };
 });

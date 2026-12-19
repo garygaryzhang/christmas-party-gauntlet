@@ -308,3 +308,24 @@ body.host .memo.len5 { --tw: 105px; } body.host .memo.len6 { --tw: 92px; }
 body.host .opt.row-opt .tiles { --tw: 62px; }
 body.host .opt.reveal.row-opt .tiles { --tw: 44px; }
 @media (max-width: 900px) { body.host .memo { --tw: 70px; } body.host .opt.row-opt .tiles { --tw: 36px; } }
+
+/* ------------------------------------------------------ BRAIN GAMES --- */
+.stroop { text-align: center; font-size: clamp(3.5rem, 18vw, 7rem); font-weight: 900; letter-spacing: 2px; line-height: 1.1; padding: 6px 0 10px; text-shadow: 0 3px 0 #0006; }
+.scene { position: relative; width: 100%; height: min(42vh, 340px); background: #ffffff10; border: 1px solid var(--card-line); border-radius: var(--radius); }
+.scene span { position: absolute; font-size: clamp(1.6rem, 8vw, 2.4rem); line-height: 1; }
+.seq { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding: 8px 0 14px; }
+.seq-item { min-width: 46px; height: 52px; padding: 0 8px; display: grid; place-items: center; background: #ffffff14; border: 1px solid var(--card-line); border-radius: 12px; font-size: 1.7rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+.seq-item.ask { background: var(--gold); color: #3a2a00; }
+.q-text.with-visual { padding: 4px 0; font-size: 1.4rem; }
+.opts.compact .opt { min-height: 74px; }
+.opts.neutral .opt { background: #ffffff1f; border: 2px solid #ffffff33; box-shadow: inset 0 -4px 0 #0004; }
+.opts.neutral .opt .mk { display: none; }
+body.host .stroop { font-size: 9rem; }
+body.host .scene { height: 46vh; max-height: 460px; }
+body.host .scene span { font-size: 3.4rem; }
+body.host .seq-item { min-width: 90px; height: 96px; font-size: 3.2rem; border-radius: 18px; }
+body.host .visual-small .scene { height: 260px; }
+body.host .visual-small .scene span { font-size: 2rem; }
+body.host .visual-small .stroop { font-size: 4rem; }
+body.host .visual-small .seq-item { min-width: 54px; height: 58px; font-size: 1.8rem; }
+@media (max-width: 900px) { body.host .stroop { font-size: 4.5rem; } body.host .seq-item { min-width: 54px; height: 60px; font-size: 1.8rem; } body.host .scene span { font-size: 2.2rem; } }

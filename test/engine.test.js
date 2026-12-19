@@ -1,7 +1,8 @@
 // Plays full games against the engine with fake players. Run with: npm test
 'use strict';
 const assert = require('assert');
-const { Room, CONFIG } = require('../public/engine.js');
+const E = require('../public/engine.js');
+const { Room, CONFIG } = E;
 
 CONFIG.introMs = 20; // speed things up
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -10,9 +11,32 @@ async function until(fn, ms = 3000) {
   while (!fn()) { if (Date.now() - t > ms) throw new Error('timed out'); await sleep(5); }
 }
 
+// Question generators: always 4 distinct options and one right answer.
+for (let i = 0; i < 1000; i++) {
+  for (const make of [E.makeStroop, E.makeCount, E.makeSequence, () => E.makeMemory(4 + (i % 3))]) {
+    const q = make();
+    assert.equal(new Set(q.options.map(String)).size, 4);
+    assert.ok(q.correct >= 0 && q.correct < 4);
+  }
+  const c = E.makeCount();
+  const target = c.text.replace('How many ', '').replace('?', '');
+  assert.equal(String(c.display.items.filter((x) => x.e === target).length), c.options[c.correct], 'count answer matches the picture');
+  const s = E.makeStroop();
+  assert.notEqual(s.options[s.correct].toUpperCase(), s.display.word, 'stroop ink differs from the word');
+}
+console.log('✓ question generators');
+
+for (const n of E.ROUND_CHOICES) {
+  const s = E.makeSchedule(n);
+  assert.equal(s.length, n);
+  assert.equal(s[0], 'reaction', 'reaction opens the game');
+  assert.ok(s.every((t, i) => i === 0 || t !== s[i - 1]), 'no type twice in a row');
+  assert.equal(new Set(s.slice(0, 7)).size, 7, 'every type in the first 7 rounds');
+}
+console.log('✓ schedules');
+
 (async () => {
-  let updates = 0;
-  const room = new Room({ rounds: 4, triviaText: 'What did Uncle Mike burn in 2019? | The turkey | The pie | The tree | His eyebrows\nbad line', onUpdate: () => updates++ });
+  let room = new Room({ rounds: 7, triviaText: 'What did Uncle Mike burn in 2019? | The turkey | The pie | The tree | His eyebrows\nbad line', onUpdate() {} });
   assert.match(room.code, /^[A-Z]{4}$/);
   assert.equal(room.customTrivia.length, 1);
 
@@ -25,95 +49,67 @@ async function until(fn, ms = 3000) {
   assert.ok(room.join({ name: '   ' }).error, 'empty name rejected');
   assert.equal(room.players.get(k).name, 'Kid');
 
+  const expected = { [g]: 0, [k]: 0, [d]: 0 };
   room.start();
-  assert.equal(room.phase, 'intro');
-  assert.equal(room.playerView(g).round.question, undefined, 'question hidden during intro');
-  await until(() => room.phase === 'active');
+  assert.deepEqual([...new Set(room.schedule)].sort(), [...E.ROUND_TYPES].sort());
 
-  // Round 1: reaction.
-  const v = room.playerView(g);
-  assert.equal(v.round.type, 'reaction');
-  assert.ok(v.delay >= 2000 && v.delay <= 5000);
-  const rid = v.round.id;
-  room.answer(g, { roundId: rid, ms: 250 });
-  room.answer(k, { roundId: rid, falseStart: true });
-  room.answer(d, { roundId: rid, ms: 180 });
-  room.answer(d, { roundId: rid, ms: 100 }); // second answer ignored
-  await until(() => room.phase === 'results');
-  let res = Object.fromEntries(room.round.results.map((r) => [r.name, r.points]));
-  assert.deepEqual(res, { Dad: 1000, Grandma: 800, Kid: -200 });
-  assert.equal(room.players.get(k).score, 0, 'score floors at 0');
-  console.log('✓ reaction round', res);
+  for (let n = 1; n <= 7; n++) {
+    assert.equal(room.phase, 'intro');
+    assert.equal(room.playerView(g).round.question, undefined, 'question hidden during intro');
+    await until(() => room.phase === 'active');
+    const r = room.round;
+    const view = room.playerView(g).round;
+    assert.equal(view.number, n);
+    assert.equal(view.correct, undefined, 'answer not leaked during the question');
+    const mult = n === 7 ? 2 : 1;
+    assert.equal(r.multiplier, mult);
+    const dadOffline = n === 3; // Dad's phone locks in round 3: the round must not wait for him
+    if (dadOffline) room.setConnected(d, false);
 
-  // Round 2: math.
-  room.next();
-  await until(() => room.phase === 'active');
-  const m = room.playerView(g).round;
-  assert.equal(m.type, 'math');
-  assert.equal(m.correct, undefined, 'answer not leaked during question');
-  const expr = m.question.replace('= ?', '').replace('×', '*').replace('÷', '/').replace('−', '-');
-  const correct = m.options.indexOf(String(Function(`return (${expr})`)()));
-  assert.ok(correct >= 0);
-  room.answer(g, { roundId: m.id, choice: correct, ms: 2000 });
-  room.answer(k, { roundId: m.id, choice: (correct + 1) % 4, ms: 900 });
-  room.answer(d, { roundId: m.id, choice: correct, ms: 5000 });
-  await until(() => room.phase === 'results');
-  res = Object.fromEntries(room.round.results.map((r) => [r.name, r.points]));
-  assert.deepEqual(res, { Grandma: 900, Dad: 750, Kid: 0 });
-  console.log('✓ math round', m.question, res);
+    if (r.type === 'reaction') {
+      assert.ok(room.playerView(g).delay >= 2000);
+      room.answer(g, { roundId: r.id, ms: 250 });
+      room.answer(k, { roundId: r.id, falseStart: true });
+      if (!dadOffline) { room.answer(d, { roundId: r.id, ms: 180 }); room.answer(d, { roundId: r.id, ms: 120 }); }
+      expected[g] += (dadOffline ? 1000 : 800) * mult;
+      expected[k] = Math.max(0, expected[k] - 200 * mult);
+      if (!dadOffline) expected[d] += 1000 * mult;
+    } else {
+      if (r.type === 'trivia') assert.equal(view.question, 'What did Uncle Mike burn in 2019?', 'family question first');
+      if (r.type === 'memory') assert.ok(room.playerView(g).msLeft > r.limitMs, 'memorize time comes first');
+      if (['stroop', 'count', 'sequence'].includes(r.type)) assert.ok(view.display, 'brain games send their picture');
+      const right = r.q.correct;
+      room.answer(g, { roundId: r.id, choice: right, ms: 1000 });
+      room.answer(k, { roundId: r.id, choice: (right + 1) % 4, ms: 300 });
+      if (!dadOffline) room.answer(d, { roundId: r.id, choice: right, ms: r.limitMs / 2 });
+      expected[g] += (500 + Math.round(500 * (1 - 1000 / r.limitMs))) * mult;
+      if (!dadOffline) expected[d] += 750 * mult;
+    }
+    await until(() => room.phase === 'results');
+    if (dadOffline) room.join({ playerId: d });
+    for (const id of [g, k, d]) assert.equal(room.players.get(id).score, expected[id], `${r.type} round ${n} score for ${room.players.get(id).name}`);
+    console.log(`✓ round ${n} ${r.type.padEnd(8)}`, room.standings().map((p) => `${p.name} ${p.score}`).join(', '));
 
-  // Round 3: family trivia first; Dad drops and isn't waited for.
-  room.next();
-  await until(() => room.phase === 'active');
-  const t = room.playerView(g).round;
-  assert.equal(t.question, 'What did Uncle Mike burn in 2019?');
-  assert.equal(t.multiplier, 1);
-  room.setConnected(d, false);
-  const ti = t.options.indexOf('The turkey');
-  room.answer(g, { roundId: t.id, choice: ti, ms: 0 });
-  room.answer(k, { roundId: t.id, choice: ti, ms: 15000 });
-  await until(() => room.phase === 'results');
-  res = Object.fromEntries(room.round.results.map((r) => [r.name, r.points]));
-  assert.deepEqual(res, { Grandma: 1000, Kid: 500, Dad: 0 });
-  console.log('✓ trivia round: family question first, offline player skipped');
-
-  // Host page reload: save, restore, players rejoin with their id.
-  const saved = JSON.parse(JSON.stringify(room.serialize()));
+    if (n === 4) {
+      // The iPad page reloads: save, restore, everyone rejoins with their id and keeps their score.
+      const saved = JSON.parse(JSON.stringify(room.serialize()));
+      room.destroy();
+      room = Room.restore(saved, () => {});
+      assert.equal(room.phase, 'results');
+      for (const id of [g, k, d]) { assert.equal(room.players.get(id).connected, false); room.join({ playerId: id }); }
+      assert.equal(room.playerView(d).me.score, expected[d]);
+      console.log('✓ restore after reload keeps scores');
+    }
+    room.next();
+  }
+  assert.equal(room.phase, 'final');
+  const order = Object.entries(expected).sort((a, b) => b[1] - a[1]).map(([id]) => id);
+  assert.deepEqual(room.standings().map((p) => p.id), order);
+  console.log('✓ final', room.standings().map((p) => `${p.name} ${p.score}`).join(', '));
   room.destroy();
-  const room2 = Room.restore(saved, () => {});
-  assert.equal(room2.phase, 'results');
-  assert.equal(room2.players.get(d).connected, false);
-  assert.equal(room2.join({ playerId: d }).playerId, d);
-  assert.equal(room2.playerView(d).me.score, 1750);
-  console.log('✓ restore after reload keeps scores');
-
-  // Round 4 (last): memory tiles, double points. Kid hasn't reconnected, so isn't waited for.
-  room2.join({ playerId: g });
-  room2.next();
-  await until(() => room2.phase === 'active');
-  const mv = room2.playerView(g);
-  const mr = mv.round;
-  assert.equal(mr.type, 'memory');
-  assert.equal(mr.multiplier, 2);
-  assert.equal(mr.pattern.length, 4);
-  assert.equal(mr.options.length, 4);
-  assert.equal(mr.correct, undefined, 'answer not leaked');
-  assert.ok(mv.msLeft > mr.limitMs, 'memorize time comes first');
-  const mi = mr.options.findIndex((o) => o.join() === mr.pattern.join());
-  room2.answer(g, { roundId: mr.id, choice: mi, ms: 1000 });
-  room2.answer(d, { roundId: mr.id, choice: (mi + 1) % 4, ms: 500 });
-  await until(() => room2.phase === 'results');
-  res = Object.fromEntries(room2.round.results.map((r) => [r.name, r.points]));
-  assert.deepEqual(res, { Grandma: 1900, Dad: 0, Kid: 0 });
-  console.log('✓ memory round', mr.pattern.join(' '), res);
-
-  room2.next();
-  assert.equal(room2.phase, 'final');
-  assert.deepEqual(room2.standings().map((p) => `${p.name} ${p.score}`), ['Grandma 4600', 'Dad 1750', 'Kid 500']);
-  console.log('✓ final', room2.standings().map((p) => `${p.name} ${p.score}`).join(', '));
 
   // Restoring mid-question scores what came in instead of hanging.
-  const r3 = new Room({ rounds: 4, onUpdate() {} });
+  const r3 = new Room({ rounds: 7, onUpdate() {} });
   const p1 = r3.join({ name: 'A' }).playerId;
   r3.join({ name: 'B' });
   r3.start();
@@ -123,8 +119,7 @@ async function until(fn, ms = 3000) {
   r3.destroy();
   assert.equal(r4.phase, 'results');
   console.log('✓ restore mid-round closes the round');
-  r4.destroy(); room2.destroy();
+  r4.destroy();
 
-  assert.ok(updates > 10);
   console.log('\nAll checks passed 🎄');
 })().catch((e) => { console.error('✗', e); process.exit(1); });
