@@ -5,6 +5,7 @@ const E = require('../public/engine.js');
 const { Room, CONFIG } = E;
 
 CONFIG.introMs = 20; // speed things up
+CONFIG.allAnsweredMs = 20;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn, ms = 3000) {
   const t = Date.now();
@@ -39,6 +40,26 @@ for (const kind of Object.keys(E.MEMORY_KINDS)) {
   }
 }
 console.log(`✓ ${Object.keys(E.MEMORY_KINDS).length} kinds of memory game`);
+// Game speed: relaxed is the default, and multiplies every time limit.
+{
+  const r = new Room({});
+  assert.equal(r.settings.pace, 'relaxed');
+  r.setPace('slow'); assert.equal(r.settings.pace, 'slow');
+  r.setPace('silly'); assert.equal(r.settings.pace, 'slow');
+  for (const [pace, f] of Object.entries(E.PACES)) {
+    const room = new Room({ pace });
+    room.join({ name: 'A' });
+    room.start();
+    room.schedule = ['reaction', 'trivia']; room.phase = 'results';
+    room.next();
+    const t = room.round.type;
+    const base = { math: CONFIG.mathLimitMs, trivia: CONFIG.triviaLimitMs, timemachine: CONFIG.triviaLimitMs, memory: CONFIG.memoryLimitMs, stroop: CONFIG.stroopLimitMs, count: CONFIG.countLimitMs, sequence: CONFIG.sequenceLimitMs }[t];
+    assert.equal(room.round.limitMs, Math.round(base * f), `${pace} ${t} limit`);
+    room.destroy();
+  }
+  r.destroy();
+}
+console.log('✓ game speeds');
 // Every math question's marked answer really is the answer.
 function solveMath(text) {
   let m;

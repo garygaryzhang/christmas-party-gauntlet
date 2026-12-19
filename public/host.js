@@ -20,6 +20,7 @@
     if (room) room.destroy();
     room = new Room({
       rounds: Number(localStorage.getItem('xg.rounds')) || undefined, // the engine falls back to its default (12)
+      pace: localStorage.getItem('xg.pace') || undefined, // the engine falls back to its default (relaxed)
       triviaText: localStorage.getItem('xg.trivia') || '',
       onUpdate,
     });
@@ -161,6 +162,7 @@
     lobby: () => room.toLobby(),
     kick: (id) => { const c = conns.get(id); if (c) { try { c.send({ t: 'kicked' }); } catch {} conns.delete(id); setTimeout(() => { try { c.close(); } catch {} }, 300); } room.remove(id); },
     rounds: (n) => room.setRounds(n),
+    pace: (p) => room.setPace(p),
     trivia: (text) => room.setTrivia(text),
   };
 
@@ -171,12 +173,59 @@
   const soundBtn = document.getElementById('sound');
   const syncSoundBtn = () => { soundBtn.textContent = soundOn ? '🔊' : '🔇'; };
   syncSoundBtn();
-  soundBtn.onclick = () => { soundOn = !soundOn; localStorage.setItem('xg.sound', soundOn ? 'on' : 'off'); syncSoundBtn(); };
+  soundBtn.onclick = () => {
+    soundOn = !soundOn;
+    localStorage.setItem('xg.sound', soundOn ? 'on' : 'off');
+    syncSoundBtn();
+    if (soundOn) { unlockAudio(); chime(); } // a test chime, so you can check the volume
+    else if (keepAlive) keepAlive.pause();
+  };
+  /* iPad Safari mutes web-page sound while the iPad is on silent, and won't start any sound until
+     the screen has been tapped. So on every tap: switch the page to "playback" audio (plays even on
+     silent, like a video), start or wake the audio engine, and keep a silent audio clip looping, which
+     does the same job on older iPads without the audioSession setting. */
+  function silentWavUrl() {
+    const n = 4410; // 0.1 s of silence, 44.1 kHz, 8-bit mono
+    const b = new Uint8Array(44 + n);
+    const v = new DataView(b.buffer);
+    const str = (o, t) => [...t].forEach((c, i) => { b[o + i] = c.charCodeAt(0); });
+    str(0, 'RIFF'); v.setUint32(4, 36 + n, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 44100, true); v.setUint32(28, 44100, true);
+    v.setUint16(32, 1, true); v.setUint16(34, 8, true); str(36, 'data'); v.setUint32(40, n, true);
+    b.fill(128, 44);
+    return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+  }
+  let keepAlive = null;
+  function unlockAudio() {
+    if (!soundOn) return;
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state !== 'running') actx.resume();
+      // A one-sample silent buffer started inside a tap is what finally unlocks Web Audio on iOS.
+      const src = actx.createBufferSource();
+      src.buffer = actx.createBuffer(1, 1, 22050);
+      src.connect(actx.destination);
+      src.start(0);
+    } catch {}
+    try {
+      if (!keepAlive) {
+        keepAlive = new Audio(silentWavUrl());
+        keepAlive.loop = true;
+        keepAlive.setAttribute('playsinline', '');
+      }
+      if (keepAlive.paused) keepAlive.play().catch(() => {});
+    } catch {}
+  }
+  ['pointerdown', 'touchend', 'click'].forEach((ev) => document.addEventListener(ev, unlockAudio, { capture: true }));
+  // Coming back to the tab (e.g. after the iPad screen locked) needs the audio woken up again.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && actx && actx.state !== 'running') actx.resume().catch(() => {}); });
+
   function tone(freq, dur = 0.15, type = 'sine', vol = 0.18, delay = 0) {
     if (!soundOn) return;
     try {
       actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-      if (actx.state === 'suspended') actx.resume();
+      if (actx.state !== 'running') actx.resume();
       const t = actx.currentTime + delay;
       const o = actx.createOscillator();
       const g = actx.createGain();
@@ -189,7 +238,6 @@
   }
   const chime = () => [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.35, 'triangle', 0.14, i * 0.09));
   const fanfare = () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, 0.4, 'triangle', 0.16, i * 0.14));
-  document.addEventListener('pointerdown', () => { if (actx && actx.state === 'suspended') actx.resume(); });
 
   XG.onSecond((sec) => {
     if (!state) return;
@@ -222,9 +270,10 @@
   });
 
   /* Auto-advance: after each round's results, count down and move on by itself. */
+  const PACE_LABELS = { normal: 'Normal (quick families)', relaxed: 'Relaxed (recommended)', slow: 'Extra relaxed (lots of time)' };
   const AUTO_KEY = 'xg.autoNext';
-  const AUTO_CHOICES = [5, 10, 15, 0]; // seconds; 0 = off
-  const autoNextSec = () => { const v = localStorage.getItem(AUTO_KEY); return v === null ? 10 : Number(v); };
+  const AUTO_CHOICES = [5, 10, 15, 20, 30, 0]; // seconds; 0 = off
+  const autoNextSec = () => { const v = localStorage.getItem(AUTO_KEY); return v === null ? 15 : Number(v); };
   let autoTimer = null;
   let autoLeft = 0;
   let autoPaused = false;
@@ -305,6 +354,9 @@
             <label class="opt-row">Rounds
               <select id="rounds">${s.roundChoices.map((n) => `<option value="${n}" ${n === s.settings.rounds ? 'selected' : ''}>${n} rounds</option>`).join('')}</select>
             </label>
+            <label class="opt-row">Game speed
+              <select id="pace">${s.paces.map((p) => `<option value="${p}" ${p === s.settings.pace ? 'selected' : ''}>${PACE_LABELS[p] || p}</option>`).join('')}</select>
+            </label>
             <label class="opt-row">Next round starts by itself after
               <select id="autoNext">${AUTO_CHOICES.map((n) => `<option value="${n}" ${n === autoNextSec() ? 'selected' : ''}>${n ? `${n} seconds` : 'Off (tap Next)'}</option>`).join('')}</select>
             </label>
@@ -327,6 +379,10 @@
       localStorage.setItem(AUTO_KEY, e.target.value);
       updateLobby(state);
     });
+    document.getElementById('pace').addEventListener('change', (e) => {
+      localStorage.setItem('xg.pace', e.target.value);
+      act.pace(e.target.value);
+    });
     document.getElementById('rounds').addEventListener('change', (e) => {
       localStorage.setItem('xg.rounds', e.target.value);
       act.rounds(Number(e.target.value));
@@ -347,7 +403,7 @@
       ? s.players.slice().reverse().map((p) => chip(p, 'kickable')).join('')
       : '<div class="empty">Grab your phones! 📱 Scan the code or type the link.</div>';
     const auto = autoNextSec();
-    document.getElementById('optSummary').textContent = `${s.settings.rounds} rounds · ${auto ? `auto-next ${auto}s` : 'manual next'}${s.triviaCount ? ` · ${s.triviaCount} family question${s.triviaCount === 1 ? '' : 's'}` : ''}`;
+    document.getElementById('optSummary').textContent = `${s.settings.rounds} rounds · ${(PACE_LABELS[s.settings.pace] || '').split(' (')[0].toLowerCase()} speed · ${auto ? `auto-next ${auto}s` : 'manual next'}${s.triviaCount ? ` · ${s.triviaCount} family question${s.triviaCount === 1 ? '' : 's'}` : ''}`;
     const ns = document.getElementById('netStatus');
     ns.textContent = online ? '🟢 Room is open' : '⏳ Opening room…';
     ns.className = 'status ' + (online ? 'ok' : 'wait');
@@ -439,7 +495,7 @@
     if (!el) return;
     el.innerHTML = s.players.map((p) => chip(p, done.has(p.id) ? 'done' : '')).join('');
     const active = s.players.filter((p) => p.connected).length;
-    document.getElementById('acount').textContent = `${done.size} / ${active} ${s.round.type === 'reaction' ? 'tapped' : 'answered'}`;
+    document.getElementById('acount').textContent = s.round.allIn ? "✅ Everyone's in! Here comes the answer…" : `${done.size} / ${active} ${s.round.type === 'reaction' ? 'tapped' : 'answered'}`;
   }
 
   /* ----------------------------------------------------------- results --- */

@@ -22,6 +22,7 @@
     reactionMinDelay: 2000,   // random wait before a phone turns green…
     reactionMaxDelay: 5000,   // …chosen separately for every player
     reactionWindowMs: 4000,   // how long you have to tap after green
+    allAnsweredMs: 3000,      // once everyone has answered, wait this long before showing the answer
     graceMs: 1500,            // network slack before a round is closed
     falseStartPenalty: 200,
     minHumanMs: 100,          // faster than this is anticipation: counts as a false start
@@ -29,6 +30,9 @@
   };
   const ROUND_TYPES = ['reaction', 'math', 'trivia', 'timemachine', 'memory', 'stroop', 'count', 'sequence'];
   const ROUND_CHOICES = [9, 12, 18, 27];
+  // Game speed: multiplies the intro, the memorize time and every answer time limit.
+  const PACES = { normal: 1, relaxed: 1.5, slow: 2 };
+  const DEFAULT_PACE = 'relaxed';
   const REACTION_POINTS = [1000, 800, 650, 550, 450, 400, 350, 300];
   const AVATARS = ['🎅', '🤶', '🦌', '⛄', '🎄', '🧝', '🍪', '🎁', '🔔', '⭐', '🐧', '🍭', '🧦', '❄️', '🐻‍❄️', '🕯️'];
   const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O
@@ -285,7 +289,7 @@
       this.code = o.code || makeCode();
       this.onUpdate = o.onUpdate || (() => {});
       this.players = new Map();
-      this.settings = { rounds: ROUND_CHOICES.includes(Number(o.rounds)) ? Number(o.rounds) : 12 };
+      this.settings = { rounds: ROUND_CHOICES.includes(Number(o.rounds)) ? Number(o.rounds) : 12, pace: o.pace in PACES ? o.pace : DEFAULT_PACE };
       this.customTrivia = parseCustomTrivia(o.triviaText);
       this.phase = 'lobby';
       this.phaseEndsAt = null;
@@ -321,7 +325,7 @@
       for (const p of data.players || []) room.players.set(p.id, { ...p, connected: false });
       if (data.round) room.round = { ...data.round, answers: new Map(data.round.answers), delays: new Map(data.round.delays) };
       // A round that was running when the page closed: restart the splash, or score what came in.
-      if (room.phase === 'intro') room._setPhase('intro', CONFIG.introMs, () => room._beginActive(), true);
+      if (room.phase === 'intro') room._setPhase('intro', room._introMs(), () => room._beginActive(), true);
       else if (room.phase === 'active') { room.phase = 'active'; room._endRound(true); }
       return room;
     }
@@ -373,6 +377,9 @@
 
     /* ---- host controls ---- */
 
+    _paceFactor() { return PACES[this.settings.pace] || PACES[DEFAULT_PACE]; }
+    _introMs() { return Math.round(CONFIG.introMs * this._paceFactor()); }
+    setPace(p) { if (this.phase === 'lobby' && p in PACES) { this.settings.pace = p; this._changed(); } }
     setRounds(n) { if (this.phase === 'lobby' && ROUND_CHOICES.includes(Number(n))) { this.settings.rounds = Number(n); this._changed(); } }
     setTrivia(text) { this.customTrivia = parseCustomTrivia(text); this._changed(); }
 
@@ -491,7 +498,10 @@
         round.limitMs = CONFIG.sequenceLimitMs;
       }
       this.round = round;
-      this._setPhase('intro', CONFIG.introMs, () => this._beginActive());
+      const m = this._paceFactor();
+      round.limitMs = Math.round(round.limitMs * m);
+      if (round.q && round.q.memorizeMs) round.q.memorizeMs = Math.round(round.q.memorizeMs * m);
+      this._setPhase('intro', this._introMs(), () => this._beginActive());
     }
 
     _delay(playerId) {
@@ -520,7 +530,7 @@
       if (waiting.length || r.answers.size === 0) return false;
       r.ending = true;
       clearTimeout(this.timer);
-      this.timer = setTimeout(() => this._endRound(), 700);
+      this.timer = setTimeout(() => this._endRound(), CONFIG.allAnsweredMs);
       this._changed();
       return true;
     }
@@ -598,6 +608,7 @@
         o.question = r.q.text;
         o.options = r.q.options;
         o.limitMs = r.limitMs;
+        if (this.phase === 'active' && r.ending) o.allIn = true; // everyone has answered: the answer is coming
         o.custom = r.q.custom;
         if (r.q.kind === 'memory') { o.pattern = r.q.pattern; o.memorizeMs = r.q.memorizeMs; }
         if (r.q.display) o.display = r.q.display;
@@ -613,7 +624,7 @@
       const r = this.round;
       return {
         code: this.code, phase: this.phase, msLeft: this._msLeft(),
-        settings: this.settings, roundChoices: ROUND_CHOICES,
+        settings: this.settings, roundChoices: ROUND_CHOICES, paces: Object.keys(PACES),
         triviaCount: this.customTrivia.length,
         players: this.standings(),
         round: this._roundPublic(true),
@@ -642,5 +653,5 @@
     }
   }
 
-  return { Room, CONFIG, ROUND_TYPES, BLOCK, ERAS, ROUND_CHOICES, AVATARS, parseCustomTrivia, makeCode, makeMath, makeMemory, MEMORY_KINDS, makeStroop, makeCount, makeSequence, makeSchedule };
+  return { Room, CONFIG, PACES, ROUND_TYPES, BLOCK, ERAS, ROUND_CHOICES, AVATARS, parseCustomTrivia, makeCode, makeMath, makeMemory, MEMORY_KINDS, makeStroop, makeCount, makeSequence, makeSchedule };
 });
