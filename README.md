@@ -3,7 +3,7 @@
 A party game for the whole family. Everyone plays on their own phone, and an iPad (or a TV, or a
 laptop) is the big screen. **No server, no app, no laptop needed:** it's just a web page.
 
-Every game mixes fourteen kinds of round, from fast thumbs to brain teasers, so every age gets a chance to shine. Every point goes onto one shared leaderboard:
+Every game mixes fifteen kinds of round, from fast thumbs to brain teasers, so every age gets a chance to shine. Every point goes onto one shared leaderboard:
 
 | Round | What happens | Who usually wins |
 |---|---|---|
@@ -19,6 +19,7 @@ Every game mixes fourteen kinds of round, from fast thumbs to brain teasers, so 
 | 🛎️ **Jingle Bells** | First to 40 shakes. Tickling the others is encouraged. | Kids |
 | 🗿 **Freeze** | Hold the phone up and stay still while the iPad tells jokes and everyone tries to make you laugh. | Straight faces |
 | 🌀 **Spin Around** | Turn around three times, or sit and tap. Distracting is fine, touching isn't. | The dizzy |
+| 🎵 **Name That Tune** | The iPad plays a music-box tune; pick its name. Or choose a DJ in Options, who plays real hits from their own music app. | Everyone |
 | 🗺️ **Home Towns** | A question about somewhere the family comes from: Atlanta, Nashville, Pensacola, Mississippi, New York, Los Angeles, China or Scotland. | Locals |
 | 🧠 **Memory Game** | A row of things shows for a few seconds, then vanishes. Pick the row that matches exactly. The wrong rows differ by just one item. Each memory round uses something different: Mahjong tiles, Christmas things, a shopping list, an animal parade, colored lights, a phone number or playing cards. | Sharp eyes |
 
@@ -32,7 +33,7 @@ The last round is worth **double points**, so nobody is out of it until the end.
    - Want it on the TV? Use AirPlay Screen Mirroring from the iPad to an Apple TV or AirPlay TV.
 2. Everyone points their iPhone camera at the QR code, then picks a name and a character.
    (The host can play too, using their own phone.)
-3. Optional: tap **⚙️ Options** to choose 10/15/20/30 rounds (every 10 rounds have the reaction round, the race, 2 motion games and 6 quiz games, taking turns), to leave out Spin Around or all motion games, or add family questions, one per line:
+3. Optional: tap **⚙️ Options** to choose 10/15/20/30 rounds (every 10 rounds have the reaction round, the race, 2 motion games and 6 of the 9 quiz games, taking turns), to leave out Spin Around or all motion games, or add family questions, one per line:
    ```
    What did Uncle Mike burn in 2019? | The turkey | The pie | His eyebrows | The tree
    Who fell asleep first last Christmas? | Grandpa | Dad | The dog | Mom
@@ -106,6 +107,7 @@ public/eras.js      Time Machine questions for each generation
 public/rounds.js    each round's name and rules (shown and read aloud)
 public/places.js    Home Towns questions for each place
 public/motion.js    reads the phone's movement; sensitivity settings (TUNE) are at the top
+public/tunes.js     songs for Name That Tune (tools/make_tunes.py makes the music)
 public/voice.js     which recorded clips read each question
 public/voice/       the recorded clips (made by tools/make_voice.py: run it again after adding questions)
 public/vendor/      PeerJS (MIT) and qrcode-generator (MIT)

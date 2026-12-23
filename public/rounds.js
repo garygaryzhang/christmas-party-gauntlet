@@ -23,6 +23,7 @@
     puzzle: { icon: '🧩', title: 'Picture Puzzle', tag: 'Find the missing piece', rules: 'One piece of the picture is missing. Find the piece that fits the pattern.' },
     timemachine: { icon: '⏳', title: 'Time Machine', tag: 'From the 1940s to today', rules: 'A question from one generation’s childhood.' },
     places: { icon: '🗺️', title: 'Home Towns', tag: 'Places our family calls home', rules: 'A question about a place our family comes from.' },
+    tune: { icon: '🎵', title: 'Name That Tune', tag: 'Do you know this song?', rules: 'Listen to the music, then pick the name of the song!' },
     memory: { icon: '🧠', title: 'Memory Game', tag: 'Look, then remember', rules: 'Remember the row, in order. Then find the match.' },
   };
 });

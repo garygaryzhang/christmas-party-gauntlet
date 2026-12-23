@@ -58,6 +58,7 @@
     const prevPhase = state && state.phase;
     state = room.hostView();
     if (state.phase === 'active' && prevPhase !== 'active' && state.round && ['trivia', 'timemachine', 'places'].includes(state.round.type) && !state.round.custom) markSeen(state.round.question);
+    if (state.phase === 'active' && prevPhase !== 'active' && room.round.song) markSeen(room.round.song.t);
     render(prevPhase);
     // Each phone gets its own view (only its own answer, its own reaction delay…).
     const st = room.standings();
@@ -125,6 +126,7 @@
     if (!c.pid) return;
     if (m.t === 'answer') room.answer(c.pid, m);
     else if (m.t === 'steps') room.steps(c.pid, m); // the track reads the new count on its next frame
+    else if (m.t === 'djReady') room.djReady(c.pid, m);
     else if (m.t === 'live') room.liveValue(c.pid, m);
     else if (m.t === 'leave') { conns.delete(c.pid); room.remove(c.pid); c.pid = null; }
   }
@@ -159,7 +161,8 @@
 
   // Host actions call the engine directly.
   const act = {
-    start: () => { room.seenTrivia = loadSeen(); room.start(); },
+    start: () => { room.muted = !soundOn; room.seenTrivia = loadSeen(); room.start(); },
+    dj: (id) => room.setDj(id),
     practice: (type) => { room.seenTrivia = loadSeen(); room.start(type); },
     motion: (m) => room.setMotion(m),
     next: () => room.next(),
@@ -309,7 +312,7 @@
   let clipElReady = false;
   // iPad Safari only lets an audio element play by itself after it has played once during a tap.
   function unlockClipEl() {
-    if (clipElReady || !voiceOn) return;
+    if (clipElReady || !(voiceOn || soundOn)) return;
     clipEl.src = silentWavUrl();
     clipEl.play().then(() => { clipElReady = true; }).catch(() => {});
   }
@@ -338,14 +341,17 @@
     if (!voiceOn || !what) return;
     const token = sayToken;
     const urls = clipUrls(what, kind);
-    if (urls) {
+    if (!urls || !(await playUrls(urls, token))) { if (token === sayToken) speakWithIpad(text); }
+  }
+  // Plays clips (and pauses) one after the other. False if it couldn't.
+  async function playUrls(urls, token) {
       try {
         const [awake, bufs] = await Promise.all([
           audioAwake(),
           Promise.race([Promise.all(urls.map(loadClip)), wait(4000)]).catch(() => null),
         ]);
-        if (token !== sayToken) return; // the screen moved on while the clips were loading
-        if (!awake || !bufs) return await playWithElement(urls, token);
+        if (token !== sayToken) return true; // the screen moved on while the clips were loading
+        if (!awake || !bufs) { await playWithElement(urls, token); return true; }
         const ctx = getCtx();
         let t = ctx.currentTime + 0.05;
         for (const buf of bufs) {
@@ -357,10 +363,15 @@
           playing.push(src);
           t += buf.duration + 0.06; // pieces of a math question, played back to back
         }
-        return;
-      } catch { if (token !== sayToken) return; }
-    }
-    speakWithIpad(text);
+        return true;
+      } catch { return token !== sayToken; }
+  }
+  // Name That Tune: the tune, over and over until the round ends. This is music, so it follows the 🔊 button, not the 🗣️ one.
+  const tuneUrl = (id) => `tunes/${id}.mp3`;
+  function playTune(id) {
+    stopVoice();
+    if (!soundOn) return;
+    playUrls([0.4, tuneUrl(id), 0.8, tuneUrl(id), 0.8, tuneUrl(id), 0.8, tuneUrl(id)], sayToken);
   }
 
   // The iPad's own voice, for questions without a recorded clip.
@@ -423,7 +434,7 @@
   const together = (players) => players.flatMap((p, i) => (i ? [...line(P.and), ...who(p)] : who(p)));
   const names = (players) => players.map((p) => p.name).join(' and ');
   // Everyone sharing the top score of a round (nobody, if no one scored).
-  const roundWinners = (r) => r.results.filter((x) => x.points > 0 && x.points === Math.max(...r.results.map((y) => y.points)));
+  const roundWinners = (r) => { const all = r.results.filter((x) => !x.dj); return all.filter((x) => x.points > 0 && x.points === Math.max(...all.map((y) => y.points))); };
 
   function announceRound(r) {
     const chimeTime = 0.7;
@@ -488,6 +499,7 @@
       const rules = r.era ? `${r.era.label}. ${r.era.who}` : r.memory ? r.memory.rules : T.rules;
       sayQuestion([...(double ? XG_VOICE.plan(L.double) : []), XG_VOICE.introKey(r)], voiceKind(), `${double ? L.double + ' ' : ''}${T.title}. ${rules}`);
       if (r.type === 'race') prefetch(L.go);
+      else if (r.type === 'tune') { if (!r.djName && soundOn) loadClip(tuneUrl(room.round.song.id)).catch(() => {}); }
       else if (r.type === 'freeze') { [L.freeze, L.attackFreeze].forEach(prefetch); jokesFor(r.id).forEach((j) => prefetch(j.join(' '))); }
       else if (r.type === 'steady') [L.steady, L.attackSteady, L.hurry].forEach(prefetch);
       else if (r.type === 'shake') [L.shake, L.attackShake].forEach(prefetch);
@@ -496,7 +508,8 @@
       else if (room && room.round && room.round.q) prefetch(room.round.q.text);
     } else if (s.phase === 'active' && r.type === 'memory') {
       sayQuestion(s.msLeft - r.limitMs > 300 ? L.memorize : L.recall);
-    } else if (s.phase === 'active' && r.type === 'race') sayQuestion(L.go);
+    } else if (s.phase === 'active' && r.type === 'tune') { if (!r.djName) playTune(room.round.song.id); }
+    else if (s.phase === 'active' && r.type === 'race') sayQuestion(L.go);
     else if (s.phase === 'active' && r.type === 'freeze') {
       const [a, b] = jokesFor(r.id).map((j) => j.join(' '));
       sayQuestion([...line(L.freeze), 2, ...line(L.attackFreeze), 0.7, ...line(a), 1.2, ...line(b)], voiceKind(), `${L.freeze} ${L.attackFreeze} ${a} ${b}`);
@@ -633,6 +646,10 @@
             <label class="opt-row">Motion games (shake, balance, spin…)
               <select id="motion">${Object.entries(MOTION_LABELS).map(([k, label]) => `<option value="${k}" ${k === s.settings.motion ? 'selected' : ''}>${label}</option>`).join('')}</select>
             </label>
+            <label class="opt-row">Name That Tune music
+              <select id="dj"></select>
+            </label>
+            <div class="help">Pick a DJ to use real hits: their phone shows which song to play from their own Spotify, Apple Music or YouTube.</div>
             <label class="opt-row">Read questions aloud with
               <select id="voiceKind">${Object.entries(VOICE_KINDS).map(([k, label]) => `<option value="${k}" ${k === voiceKind() ? 'selected' : ''}>${label}</option>`).join('')}</select>
             </label>
@@ -665,6 +682,7 @@
       if (!voiceOn) { voiceOn = true; localStorage.setItem('xg.voice', 'on'); syncVoiceBtn(); }
       sayQuestion(SAMPLE, e.target.value); // a sample, so you can hear the voice
     });
+    document.getElementById('dj').addEventListener('change', (e) => act.dj(e.target.value));
     document.getElementById('motion').addEventListener('change', (e) => { localStorage.setItem('xg.motion', e.target.value); act.motion(e.target.value); });
     document.getElementById('glist').addEventListener('click', (e) => {
       const b = e.target.closest('button');
@@ -695,6 +713,10 @@
     document.getElementById('plist').innerHTML = n
       ? s.players.slice().reverse().map((p) => chip(p, 'kickable')).join('')
       : '<div class="empty">Grab your phones! 📱 Scan the code or type the link.</div>';
+    const djSel = document.getElementById('dj');
+    const djHtml = [['', 'Music box (plays by itself)'], ...s.players.map((p) => [p.id, `DJ: ${p.name}`])].map(([id, label]) => `<option value="${esc(id)}">${esc(label)}</option>`).join('');
+    if (djSel.dataset.html !== djHtml) { djSel.dataset.html = djHtml; djSel.innerHTML = djHtml; }
+    if (djSel.value !== (s.djId || '')) djSel.value = s.djId || '';
     const auto = autoNextSec();
     document.getElementById('optSummary').textContent = `${s.settings.rounds} rounds · ${(PACE_LABELS[s.settings.pace] || '').split(' (')[0].toLowerCase()} speed · ${auto ? `auto-next ${auto}s` : 'manual next'}${s.triviaCount ? ` · ${s.triviaCount} family question${s.triviaCount === 1 ? '' : 's'}` : ''}`;
     const ns = document.getElementById('netStatus');
@@ -717,9 +739,10 @@
         <div class="type-icon">${T.icon}</div>
         <h1>${T.title}</h1>
         ${r.era ? `<div class="era-badge big">${esc(r.era.icon)} ${esc(r.era.label)}</div><p class="era-who">${esc(r.era.who)}</p>` : r.memory ? `<div class="era-badge big">${esc(r.memory.icon)} ${esc(r.memory.label)}</div><p class="muted">${r.memory.rules}</p>` : `<p class="muted">${T.rules}</p>${T.example || ''}`}
-        <div class="cd-big js-cd"></div>
+        ${r.djName ? `<div class="era-badge big">🎧 DJ ${esc(r.djName)}</div><p class="era-who">is finding the song…</p>` : '<div class="cd-big js-cd"></div>'}
       </div>`;
     XG.setDeadline(s.msLeft);
+    if (r.djName) return setActions('<button class="btn go" data-primary>🎵 The music is playing ▶</button>', () => act.next());
     setActions('');
   }
 
@@ -990,6 +1013,7 @@
     q.innerHTML = `
       <div class="bar" style="margin-bottom:22px"><i class="js-bar"></i></div>
       <div class="q-text ${isMath ? 'math' : ''}" style="text-align:center;font-weight:900">${esc(isMemory ? 'Which row was it?' : r.question)}</div>
+      ${r.type === 'tune' ? `<div class="notes">${r.djName ? `<b>🎧 DJ ${esc(r.djName)}</b>` : soundOn ? '<span>🎵</span><span>🎶</span><span>🎵</span>' : '🔇 Turn the sound on to hear it!'}</div>` : ''}
       ${XG.promptVisual(r)}
       <div class="opts ${r.type === 'stroop' ? 'neutral' : r.type === 'puzzle' ? 'pieces' : ''}" style="margin-top:22px">${r.options.map((o, i) => `<div class="opt o${i} ${isMemory ? 'row-opt' : ''}"><span class="mk">${MARKERS[i]}</span>${optBody(r, o)}</div>`).join('')}</div>`;
     XG.setDeadline(msLeft, r.limitMs);
@@ -1006,7 +1030,7 @@
     const el = document.getElementById('alist');
     if (!el) return;
     el.innerHTML = s.players.map((p) => chip(p, done.has(p.id) ? 'done' : '')).join('');
-    const active = s.players.filter((p) => p.connected).length;
+    const active = s.players.filter((p) => p.connected && !(s.round.djName && p.id === s.djId)).length;
     document.getElementById('acount').textContent = s.round.allIn ? "✅ Everyone's in! Here comes the answer…" : `${done.size} / ${active} ${s.round.type === 'reaction' ? 'tapped' : 'answered'}`;
   }
 
@@ -1050,7 +1074,7 @@
       const fastest = winners[0];
       left = `
         ${r.era ? `<span class="era-badge">${esc(r.era.icon)} ${esc(r.era.label)}</span>` : ''}
-        <h2>${TYPES[r.type].icon} ${esc(r.type === 'memory' ? (r.memory ? r.memory.reveal : 'The tiles were…') : r.question)}</h2>
+        <h2>${TYPES[r.type].icon} ${esc(r.type === 'memory' ? (r.memory ? r.memory.reveal : 'The tiles were…') : r.song && r.song.by ? `${r.song.t}, ${r.song.by} (${r.song.y})` : r.question)}</h2>
         ${r.display ? `<div class="visual-small">${XG.promptVisual(r)}</div>` : ''}
         <div class="opts ${r.type === 'memory' ? 'col' : ''} ${r.type === 'stroop' ? 'neutral' : r.type === 'puzzle' ? 'pieces' : ''}" style="margin-top:12px">${r.options.map((o, i) => `
           <div class="opt reveal o${i} ${i === r.correct ? 'right' : 'wrong'} ${r.type === 'memory' ? 'row-opt' : ''}">
@@ -1059,7 +1083,7 @@
         <p class="answer-line">${fastest
           ? `⚡ Fastest: <b>${esc(fastest.avatar)} ${esc(fastest.name)}</b> in ${(fastest.ms / 1000).toFixed(1)}s`
           : '🙈 Nobody got that one!'}</p>
-        <p class="muted" style="font-size:1.2rem">${winners.length} of ${r.results.length} got it right</p>`;
+        <p class="muted" style="font-size:1.2rem">${winners.length} of ${r.results.filter((x) => !x.dj).length} got it right</p>`;
     }
     const last = r.number >= r.total;
     const won = roundWinners(r);

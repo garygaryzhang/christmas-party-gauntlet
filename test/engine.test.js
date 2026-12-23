@@ -53,7 +53,7 @@ console.log(`✓ ${Object.keys(E.MEMORY_KINDS).length} kinds of memory game`);
     room.schedule = ['reaction', 'trivia']; room.phase = 'results';
     room.next();
     const t = room.round.type;
-    const base = { math: CONFIG.mathLimitMs, trivia: CONFIG.triviaLimitMs, timemachine: CONFIG.triviaLimitMs, places: CONFIG.triviaLimitMs, memory: CONFIG.memoryLimitMs, stroop: CONFIG.stroopLimitMs, count: CONFIG.countLimitMs, puzzle: CONFIG.puzzleLimitMs }[t];
+    const base = { tune: CONFIG.tuneLimitMs, math: CONFIG.mathLimitMs, trivia: CONFIG.triviaLimitMs, timemachine: CONFIG.triviaLimitMs, places: CONFIG.triviaLimitMs, memory: CONFIG.memoryLimitMs, stroop: CONFIG.stroopLimitMs, count: CONFIG.countLimitMs, puzzle: CONFIG.puzzleLimitMs }[t];
     assert.equal(room.round.limitMs, Math.round(base * f), `${pace} ${t} limit`);
     room.destroy();
   }
@@ -157,14 +157,15 @@ assert.equal(new Set(Q.map((q) => q.q)).size, Q.length, 'no duplicate trivia');
 console.log(`✓ question generators (${styles.size} math styles, ${Q.length} trivia questions)`);
 
 for (const n of E.ROUND_CHOICES) for (const motion of E.MOTION_CHOICES) for (let i = 0; i < 200; i++) {
-  const s = E.makeSchedule(n, motion, true);
+  const s = E.makeSchedule(n, motion, ['tune', 'trivia']);
   const moving = (t) => t === 'race' || E.MOTION_TYPES.includes(t);
   assert.equal(s.length, n);
   assert.equal(s[0], 'reaction', 'reaction opens the game');
   assert.ok(s.every((t, j) => j === 0 || (t !== s[j - 1] && !(moving(t) && moving(s[j - 1])))), 'no repeats, and a rest after moving');
   const first = s.slice(0, 10);
   assert.equal(new Set(first).size, 10, '10 different games in the first 10 rounds');
-  assert.ok(first.includes('trivia'), 'family questions get asked');
+  assert.ok(first.includes('trivia') && first.includes('tune'), 'family questions get asked');
+  if (i < 20) assert.ok(!E.makeSchedule(n, motion, [], ['tune']).includes('tune'), 'no music when muted');
   assert.equal(first.filter((t) => E.MOTION_TYPES.includes(t)).length, motion === 'off' ? 0 : 2);
   if (motion !== 'on') assert.ok(!s.includes('spin'));
   if (n >= 20) assert.equal(new Set(s).size, E.ROUND_TYPES.length - { on: 0, nospin: 1, off: 4 }[motion], 'everything gets a turn');
@@ -330,6 +331,33 @@ console.log(`✓ ${E.ERAS.length} eras, ${E.ERAS.reduce((n, e) => n + e.question
   pr.setMotion('nospin'); pr.start(); assert.equal(pr.schedule.length, 10); assert.ok(!pr.practice && !pr.schedule.includes('spin'));
   pr.destroy();
   console.log('✓ practice games');
+
+  // Name That Tune: the music box, then with a DJ.
+  {
+    const fs = require('fs');
+    const { TUNES, HITS, KINDS } = require('../public/tunes.js');
+    for (const t of TUNES) { assert.ok(KINDS[t.kind]); assert.ok(fs.existsSync(`${__dirname}/../public/tunes/${t.id}.mp3`), `${t.id}.mp3`); }
+    for (const list of [TUNES, HITS]) assert.equal(new Set(list.map((t) => t.t)).size, list.length, 'no song twice');
+    const tr = new Room({ onUpdate() {} });
+    const [a, b, dj] = ['A', 'B', 'DJ'].map((name) => tr.join({ name }).playerId);
+    tr.start('tune');
+    assert.ok(tr.round.song.id && !tr.playerView(a).djSong);
+    assert.equal(new Set(tr.round.q.options).size, 4);
+    assert.equal(tr.round.q.options[tr.round.q.correct], tr.round.song.t);
+    tr.toLobby();
+    tr.setDj(dj); tr.start('tune');
+    assert.ok(tr.playerView(dj).djSong.by && !tr.playerView(a).djSong && !JSON.stringify(tr.playerView(a)).includes(tr.round.song.by), 'only the DJ knows');
+    tr.djReady(a, { roundId: tr.round.id }); assert.equal(tr.phase, 'intro', 'only the DJ can start');
+    tr.djReady(dj, { roundId: tr.round.id }); assert.equal(tr.phase, 'active');
+    tr.answer(dj, { roundId: tr.round.id, choice: tr.round.q.correct, ms: 5 });
+    tr.answer(a, { roundId: tr.round.id, choice: tr.round.q.correct, ms: 0 });
+    tr.answer(b, { roundId: tr.round.id, choice: (tr.round.q.correct + 1) % 4, ms: 0 });
+    await until(() => tr.phase === 'results'); // doesn't wait for the DJ
+    assert.deepEqual([a, b, dj].map((id) => tr.players.get(id).score), [1000, 0, 500]);
+    tr.toLobby(); tr.setConnected(dj, false); tr.start('tune'); assert.ok(!tr.round.dj, 'DJ gone: music box');
+    tr.destroy();
+    console.log(`✓ Name That Tune (${TUNES.length} tunes, ${HITS.length} hits)`);
+  }
 
   // Restoring mid-question scores what came in instead of hanging.
   const r3 = new Room({ rounds: 10, onUpdate() {} });
