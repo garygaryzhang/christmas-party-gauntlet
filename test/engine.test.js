@@ -171,7 +171,7 @@ console.log('✓ schedules');
 const allQ = new Set(Q.map((q) => q.q));
 for (const era of [...E.ERAS, ...E.PLACES]) {
   assert.ok(era.icon && era.label && era.who);
-  assert.ok(era.questions.length >= 8, `${era.label} has enough questions`);
+  assert.ok(era.questions.length >= 10, `${era.label} has enough questions`);
   for (const q of era.questions) {
     assert.equal(q.wrong.length, 3, q.q);
     assert.equal(new Set([q.a, ...q.wrong]).size, 4, q.q);

@@ -15,7 +15,7 @@ Every game mixes ten kinds of round, from fast thumbs to brain teasers, so every
 | 🧩 **Picture Puzzle** | A picture with one piece missing: a grid of ornaments that follows a pattern, or a quilt that mirrors itself. Pick the piece that fits. | Sharp eyes |
 | 🏁 **Animal Race** | Tap, tap, tap! Everyone rides an animal around an oval track on the big screen, with the live order in the middle; 50 taps is one lap. | Kids |
 | ⏳ **Time Machine** | A question from one generation's childhood: 1940s–50s, 60s–70s, 80s, 90s, 2000s or today. The screen announces whose era it is ("this one's for the grandparents!"). | Whoever's era it is |
-| 🗺️ **Home Towns** | A question about somewhere the family comes from: Atlanta, Nashville, Pensacola, Mississippi, New York, Los Angeles or China. | Locals |
+| 🗺️ **Home Towns** | A question about somewhere the family comes from: Atlanta, Nashville, Pensacola, Mississippi, New York, Los Angeles, China or Scotland. | Locals |
 | 🧠 **Memory Game** | A row of things shows for a few seconds, then vanishes. Pick the row that matches exactly. The wrong rows differ by just one item. Each memory round uses something different: Mahjong tiles, Christmas things, a shopping list, an animal parade, colored lights, a phone number or playing cards. | Sharp eyes |
 
 The last round is worth **double points**, so nobody is out of it until the end.

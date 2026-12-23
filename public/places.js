@@ -13,6 +13,8 @@ const PLACES = [
       { q: 'Which classic movie shows Atlanta during the Civil War?', a: 'Gone with the Wind', wrong: ['Casablanca', 'Citizen Kane', "It's a Wonderful Life"] },
       { q: 'What is the biggest kind of fish at the Georgia Aquarium?', a: 'Whale shark', wrong: ['Great white shark', 'Bluefin tuna', 'Goldfish'] },
       { q: 'Which breakfast restaurant with a yellow sign started near Atlanta?', a: 'Waffle House', wrong: ['IHOP', "Denny's", 'Cracker Barrel'] },
+      { q: 'Which TV news channel started in Atlanta in 1980?', a: 'CNN', wrong: ['Fox News', 'MSNBC', 'BBC'] },
+      { q: 'Which huge granite mountain near Atlanta has a giant carving on its side?', a: 'Stone Mountain', wrong: ['Mount Rushmore', 'Lookout Mountain', 'Pikes Peak'] },
     ],
   },
   {
@@ -26,6 +28,8 @@ const PLACES = [
       { q: 'Which river runs through downtown Nashville?', a: 'Cumberland River', wrong: ['Mississippi River', 'Hudson River', 'Colorado River'] },
       { q: "Elvis Presley's home, Graceland, is in which Tennessee city?", a: 'Memphis', wrong: ['Nashville', 'Knoxville', 'Chattanooga'] },
       { q: "What is Nashville's ice hockey team called?", a: 'Predators', wrong: ['Titans', 'Grizzlies', 'Penguins'] },
+      { q: "What is Nashville's NFL football team called?", a: 'Titans', wrong: ['Saints', 'Falcons', 'Colts'] },
+      { q: 'Which mountains are on the border of Tennessee and North Carolina?', a: 'Great Smoky Mountains', wrong: ['Rocky Mountains', 'Sierra Nevada', 'Ozarks'] },
     ],
   },
   {
@@ -39,6 +43,8 @@ const PLACES = [
       { q: "What is Florida's nickname?", a: 'The Sunshine State', wrong: ['The Golden State', 'The Lone Star State', 'The Garden State'] },
       { q: 'Which big theme park opened in Florida in 1971?', a: 'Walt Disney World', wrong: ['Disneyland', 'Legoland', 'Six Flags'] },
       { q: 'Which big reptile might you meet in a Florida pond?', a: 'Alligator', wrong: ['Komodo dragon', 'Triceratops', 'King cobra'] },
+      { q: 'Which big body of water is south of Pensacola?', a: 'The Gulf', wrong: ['The Pacific Ocean', 'Lake Michigan', 'The Red Sea'] },
+      { q: 'Which space center in Florida launched astronauts to the Moon?', a: 'Kennedy Space Center', wrong: ['Johnson Space Center', 'Edwards Air Force Base', 'Area 51'] },
     ],
   },
   {
@@ -52,6 +58,8 @@ const PLACES = [
       { q: "What is Mississippi's state flower?", a: 'Magnolia', wrong: ['Sunflower', 'Tulip', 'Bluebonnet'] },
       { q: 'In which state does the Mississippi River begin?', a: 'Minnesota', wrong: ['Mississippi', 'Missouri', 'Louisiana'] },
       { q: 'Which TV host was born in Mississippi?', a: 'Oprah Winfrey', wrong: ['Ellen DeGeneres', 'Jay Leno', 'David Letterman'] },
+      { q: 'Which puppet star was created by Jim Henson, who grew up in Mississippi?', a: 'Kermit the Frog', wrong: ['Pinocchio', 'Howdy Doody', 'Lamb Chop'] },
+      { q: 'Which big river forms most of the western border of the state of Mississippi?', a: 'Mississippi River', wrong: ['Ohio River', 'Rio Grande', 'Tennessee River'] },
     ],
   },
   {
@@ -65,6 +73,8 @@ const PLACES = [
       { q: 'What is the capital of New York State?', a: 'Albany', wrong: ['New York City', 'Buffalo', 'Syracuse'] },
       { q: 'Where in New York can you ice skate beside a giant Christmas tree?', a: 'Rockefeller Center', wrong: ['Ellis Island', 'Grand Central', 'The Brooklyn Bridge'] },
       { q: 'Which building did King Kong climb in the original 1933 movie?', a: 'Empire State Building', wrong: ['Chrysler Building', 'Eiffel Tower', 'Statue of Liberty'] },
+      { q: "What color are New York City's famous taxis?", a: 'Yellow', wrong: ['Black', 'Red', 'Purple'] },
+      { q: 'Which famous waterfall is on the border of New York State and Canada?', a: 'Niagara Falls', wrong: ['Victoria Falls', 'Angel Falls', 'Yosemite Falls'] },
     ],
   },
   {
@@ -78,6 +88,8 @@ const PLACES = [
       { q: 'Which theme park opened near Los Angeles in 1955?', a: 'Disneyland', wrong: ['Universal Studios', 'SeaWorld', 'Epcot'] },
       { q: 'At La Brea in Los Angeles, what did Ice Age animals get stuck in?', a: 'Tar', wrong: ['Ice', 'Lava', 'Traffic'] },
       { q: "Route 66 ends at the beach near Los Angeles. In which city did it start?", a: 'Chicago', wrong: ['New York', 'Dallas', 'Atlanta'] },
+      { q: 'Which gold statue do movie stars hope to win in Los Angeles each year?', a: 'Oscar', wrong: ['Grammy', 'Tony', 'Heisman'] },
+      { q: 'Which baseball team moved from Brooklyn to Los Angeles?', a: 'Dodgers', wrong: ['Giants', 'Angels', 'Yankees'] },
     ],
   },
   {
@@ -91,6 +103,23 @@ const PLACES = [
       { q: 'What is the old palace in the middle of Beijing called?', a: 'The Forbidden City', wrong: ['The Summer Castle', 'The Jade Temple', 'The Hidden Fortress'] },
       { q: 'China is about as wide as the USA. How many time zones does it have?', a: '1', wrong: ['3', '4', '6'] },
       { q: 'Which Chinese city is famous for its skyline and the pointy Oriental Pearl Tower?', a: 'Shanghai', wrong: ['Beijing', 'Chengdu', "Xi'an"] },
+      { q: 'Which wall in China is thousands of miles long?', a: 'The Great Wall', wrong: ["Hadrian's Wall", 'The Berlin Wall', 'Wall Street'] },
+      { q: 'Which famous mountain is on the border of China and Nepal?', a: 'Mount Everest', wrong: ['Mount Fuji', 'Mont Blanc', 'Kilimanjaro'] },
+    ],
+  },
+  {
+    id: 'scotland', icon: '🏴󠁧󠁢󠁳󠁣󠁴󠁿', label: 'Scotland', who: 'Scotland fans, this one is for you!',
+    questions: [
+      { q: 'What is the capital of Scotland?', a: 'Edinburgh', wrong: ['Glasgow', 'Aberdeen', 'Inverness'] },
+      { q: 'Which monster is said to live in a deep Scottish lake?', a: 'The Loch Ness Monster', wrong: ['Bigfoot', 'The Kraken', 'Godzilla'] },
+      { q: "What is Scotland's national animal?", a: 'Unicorn', wrong: ['Red deer', 'Highland cow', 'Sheep'] },
+      { q: 'What is the Scottish word for a lake?', a: 'Loch', wrong: ['Glen', 'Ben', 'Brae'] },
+      { q: 'What is the traditional Scottish skirt for men called?', a: 'Kilt', wrong: ['Toga', 'Sarong', 'Poncho'] },
+      { q: 'What do Scots call New Year\'s Eve?', a: 'Hogmanay', wrong: ['Boxing Day', 'Burns Night', 'Hogwarts'] },
+      { q: 'Which sport was born in Scotland and is played at St Andrews?', a: 'Golf', wrong: ['Tennis', 'Baseball', 'Cricket'] },
+      { q: "What is Scotland's most famous dish, made from sheep and oats?", a: 'Haggis', wrong: ['Shepherd\'s pie', 'Goulash', 'Meatloaf'] },
+      { q: 'What is the highest mountain in Scotland?', a: 'Ben Nevis', wrong: ['Snowdon', 'Big Ben', 'Mount Everest'] },
+      { q: "Which Scottish poet wrote 'Auld Lang Syne'?", a: 'Robert Burns', wrong: ['William Shakespeare', 'Charles Dickens', 'Dr. Seuss'] },
     ],
   },
 ];
