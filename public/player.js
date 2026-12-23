@@ -3,7 +3,7 @@
 (() => {
   const { esc, fmt, MARKERS, TYPES } = XG;
   const app = document.getElementById('app');
-  const AVATARS = ['🎅', '🤶', '🦌', '⛄', '🎄', '🧝', '🍪', '🎁', '🔔', '⭐', '🐧', '🍭', '🧦', '❄️', '🐻‍❄️', '🕯️'];
+  const AVATARS = window.XG_AVATARS;
 
   const load = (k) => { try { return JSON.parse(localStorage.getItem('xg.' + k)); } catch { return null; } };
   const save = (k, v) => (v == null ? localStorage.removeItem('xg.' + k) : localStorage.setItem('xg.' + k, JSON.stringify(v)));
@@ -115,42 +115,63 @@
   /* -------------------------------------------------------------- join --- */
 
   function drawJoin() {
-    let avatar = load('avatar') || AVATARS[Math.floor(Math.random() * AVATARS.length)];
+    const saved = AVATARS.info(load('avatar')); // null if they never picked, or picked one that's gone (the sock!)
+    let base = saved ? saved.base : AVATARS.DEFAULTS[Math.floor(Math.random() * AVATARS.DEFAULTS.length)];
+    let tone = saved ? saved.tone : '';
+    let tab = saved ? saved.group : 'people';
+    const avatar = () => AVATARS.withTone(base, tone);
     app.innerHTML = `
       <div class="screen join">
-        <div class="logo">🎄</div>
-        <h1 class="title">Christmas Party<br><span>Olympics</span></h1>
+        <h1 class="title">🎄 Christmas Party <span>Olympics</span></h1>
         <form id="jf" autocomplete="off">
+          <div class="join-row">
           <label>Room code
             <input id="code" maxlength="4" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="ABCD" value="${esc(urlRoom)}">
           </label>
           <label>Your name
             <input id="name" maxlength="14" autocorrect="off" spellcheck="false" placeholder="e.g. Grandma" value="${esc(load('name') || '')}">
           </label>
+          </div>
           <div class="label">Pick your character</div>
-          <div class="avatars">${AVATARS.map((a) => `<button type="button" data-a="${a}" class="${a === avatar ? 'on' : ''}">${a}</button>`).join('')}</div>
-          <p id="err" class="err">${esc(joinError)}</p>
-          <button class="btn primary big" type="submit" id="joinBtn">Join game</button>
+          <div class="av-pick" id="avPick"></div>
+          <div class="join-bar">
+            <p id="err" class="err">${esc(joinError)}</p>
+            <button class="btn primary big" type="submit" id="joinBtn">Join game</button>
+          </div>
         </form>
         <a class="host-link" href="host.html">🖥️ Hosting? Open the big screen on a TV or laptop</a>
       </div>`;
     const codeEl = document.getElementById('code');
     const nameEl = document.getElementById('name');
     codeEl.addEventListener('input', () => { codeEl.value = codeEl.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); });
-    app.querySelector('.avatars').addEventListener('click', (e) => {
-      const b = e.target.closest('button[data-a]');
+    const pickEl = document.getElementById('avPick');
+    const drawPicker = () => {
+      const group = AVATARS.GROUPS.find((g) => g.id === tab);
+      pickEl.innerHTML = `
+        <div class="av-top">
+          <div class="av-now">${avatar()}</div>
+          <div class="av-tabs">${AVATARS.GROUPS.map((g) => `<button type="button" data-tab="${g.id}" class="${g.id === tab ? 'on' : ''}">${g.label}</button>`).join('')}</div>
+        </div>
+        ${group.list.some(AVATARS.canTone) ? `<div class="av-tones">${AVATARS.TONES.map((t, i) => `<button type="button" data-tone="${i}" aria-label="Skin tone ${i + 1}" class="${t === tone ? 'on' : ''}">${AVATARS.withTone('✋', t)}</button>`).join('')}</div>` : ''}
+        <div class="avatars">${group.list.map((a) => `<button type="button" data-a="${a}" class="${a === base ? 'on' : ''}">${AVATARS.withTone(a, tone)}</button>`).join('')}</div>`;
+    };
+    drawPicker();
+    pickEl.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
       if (!b) return;
-      avatar = b.dataset.a;
-      app.querySelectorAll('.avatars button').forEach((x) => x.classList.toggle('on', x === b));
+      if (b.dataset.tab) tab = b.dataset.tab;
+      else if (b.dataset.tone) tone = AVATARS.TONES[Number(b.dataset.tone)];
+      else base = b.dataset.a;
+      drawPicker();
     });
     document.getElementById('jf').addEventListener('submit', (e) => {
       e.preventDefault();
       const code = codeEl.value.trim();
       const name = nameEl.value.trim();
       const err = document.getElementById('err');
-      if (code.length !== 4) { err.textContent = 'The room code has 4 letters.'; return; }
-      if (!name) { err.textContent = 'Please enter your name.'; return; }
-      save('name', name); save('avatar', avatar);
+      if (code.length !== 4) { err.textContent = 'The room code has 4 letters.'; codeEl.focus(); return; }
+      if (!name) { err.textContent = 'Please enter your name.'; nameEl.focus(); return; }
+      save('name', name); save('avatar', avatar());
       joinError = '';
       joining = { code };
       nameEl.blur(); codeEl.blur();

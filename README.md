@@ -89,6 +89,7 @@ public/engine.js    game rules, rounds and scoring (also used by the tests)
 public/common.js    networking (phone ↔ host link) and shared helpers
 public/player.js, host.js, style.css
 public/questions.js built-in Christmas trivia
+public/avatars.js   the characters players can pick
 public/eras.js      Time Machine questions for each generation
 public/voice.js     which recorded clips read each question
 public/voice/       the recorded clips (made by tools/make_voice.py: run it again after adding questions)

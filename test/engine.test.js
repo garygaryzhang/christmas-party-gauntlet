@@ -83,6 +83,18 @@ console.log('✓ game speeds');
   assert.deepEqual(V.plan('5 + ? = 12'), ['n:5', 'w:plusWhat', 'n:12']);
 }
 console.log('✓ every question has a recording');
+// Avatars: every one the picker can send is accepted, and anything else gets a friendly default.
+{
+  const A = E.AVATARS;
+  const all = A.GROUPS.flatMap((g) => g.list);
+  assert.equal(new Set(all).size, all.length, 'no duplicate avatars');
+  const room = new Room({});
+  const avatarOf = (avatar) => { const { playerId } = room.join({ name: 'A', avatar }); const a = room.players.get(playerId).avatar; room.remove(playerId); return a; };
+  for (const a of all) for (const t of A.TONES) assert.equal(avatarOf(A.withTone(a, t)), A.withTone(a, t));
+  for (const bad of ['🧦', '<b>', undefined]) assert.ok(A.DEFAULTS.includes(avatarOf(bad)));
+  room.destroy();
+  console.log(`✓ ${all.length} avatars`);
+}
 // Every math question's marked answer really is the answer.
 function solveMath(text) {
   let m;

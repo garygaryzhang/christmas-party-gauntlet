@@ -4,9 +4,9 @@
  * directly, so no server is needed. It also loads in Node for the tests.
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./questions.js'), require('./eras.js'));
-  else root.GameEngine = factory(root.XG_QUESTIONS, root.XG_ERAS);
-})(typeof self !== 'undefined' ? self : this, function (TRIVIA_BANK, ERAS) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./questions.js'), require('./eras.js'), require('./avatars.js'));
+  else root.GameEngine = factory(root.XG_QUESTIONS, root.XG_ERAS, root.XG_AVATARS);
+})(typeof self !== 'undefined' ? self : this, function (TRIVIA_BANK, ERAS, AVATARS) {
   'use strict';
 
   const CONFIG = {
@@ -34,7 +34,6 @@
   const PACES = { normal: 1, relaxed: 1.5, slow: 2 };
   const DEFAULT_PACE = 'relaxed';
   const REACTION_POINTS = [1000, 800, 650, 550, 450, 400, 350, 300];
-  const AVATARS = ['🎅', '🤶', '🦌', '⛄', '🎄', '🧝', '🍪', '🎁', '🔔', '⭐', '🐧', '🍭', '🧦', '❄️', '🐻‍❄️', '🕯️'];
   const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O
 
   /* ------------------------------------------------------------- helpers --- */
@@ -342,7 +341,7 @@
         if (this.players.size >= CONFIG.maxPlayers) return { error: 'This room is full.' };
         p = {
           id: newId(), name: this._uniqueName(name),
-          avatar: AVATARS.includes(msg.avatar) ? msg.avatar : pick(AVATARS),
+          avatar: AVATARS.info(msg.avatar) ? msg.avatar : pick(AVATARS.DEFAULTS),
           score: 0, lastPoints: null, joinedAt: Date.now(),
         };
         this.players.set(p.id, p);
