@@ -10,9 +10,9 @@
     reaction: { icon: '⚡', title: 'Reaction Round', tag: 'Who taps first?', rules: 'Wait for your phone to turn <b>green</b>, then tap as fast as you can!' },
     race: { icon: '🏁', title: 'Animal Race', tag: 'Tap to run!', rules: 'Tap, tap, tap your phone as fast as you can to run to the finish!' },
     steady: { icon: '🍽️', title: 'Steady Waiter', tag: 'Tip everyone else', rules: 'Keep your phone flat on your open hand, and gently make everyone else tip theirs. No tables!' },
-    shake: { icon: '🛎️', title: 'Jingle Bells', tag: 'Shake it!', rules: 'Hold on tight, and shake your phone like a sleigh bell!' },
-    freeze: { icon: '🗿', title: 'Freeze', tag: 'Don’t laugh', rules: 'Hold your phone up like a camera. Don’t move, and don’t laugh!' },
-    spin: { icon: '🌀', title: 'Spin Around', tag: 'Turn, or sit and tap', rules: 'Hug your phone and turn around three times. Or sit down and tap!' },
+    shake: { icon: '🛎️', title: 'Jingle Bells', tag: 'Shake it!', rules: 'Hold on tight and shake your phone like a sleigh bell. Tickle everyone else to slow them down!' },
+    freeze: { icon: '🗿', title: 'Freeze', tag: 'Don’t laugh', rules: 'Hold your phone up like a camera and don’t move. Make everyone else laugh!' },
+    spin: { icon: '🌀', title: 'Spin Around', tag: 'Turn, or sit and tap', rules: 'Hug your phone and turn around three times, or sit and tap. Distract the others, but no touching!' },
     math: { icon: '🧮', title: 'Quick Math', tag: 'Sums in your head', rules: 'Solve it in your head. Faster answers score more.' },
     trivia: { icon: '🎄', title: 'Christmas Trivia', tag: 'How well do you know it?', rules: 'Pick the right answer. Faster answers score more.' },
     stroop: {

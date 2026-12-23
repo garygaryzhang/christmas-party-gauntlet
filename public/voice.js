@@ -29,7 +29,10 @@
     shake: 'Shake, shake, shake!',
     spin: 'Round and round we go!',
     steady: 'Hold it steady!',
-    attack: 'Attack! Tip somebody else’s plate!',
+    attackSteady: 'Attack! Tip somebody else’s plate!',
+    attackShake: 'Attack! Tickle somebody!',
+    attackFreeze: 'Attack! Make somebody laugh!',
+    attackSpin: 'Attack! Count out loud, and get it wrong!',
     hurry: 'Five seconds left! Get them!',
     freeze: 'Freeze!',
   };

@@ -491,7 +491,7 @@
       const icon = art.firstChild;
       const show = () => {
         document.getElementById('raceFill').style.width = `${Math.min(100, (n / r.goal) * 100)}%`;
-        if (done) { pad.classList.add('finished'); say('Finished! 🏁', localAnswers[r.id] ? `in ${(localAnswers[r.id].ms / 1000).toFixed(1)}s` : ''); return; }
+        if (done) { pad.classList.add('finished'); say('Finished! 🏁', `${localAnswers[r.id] ? `in ${(localAnswers[r.id].ms / 1000).toFixed(1)}s. ` : ''}Now go distract someone! 😈`); return; }
         if (spin) {
           icon.style.transform = `rotate(${n}deg)`;
           say(taps ? 'TAP TAP TAP!' : 'Turn around!', `${Math.min(3, Math.floor(n / 360))} of 3 turns`);

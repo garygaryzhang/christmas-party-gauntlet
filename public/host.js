@@ -488,9 +488,10 @@
       const rules = r.era ? `${r.era.label}. ${r.era.who}` : r.memory ? r.memory.rules : T.rules;
       sayQuestion([...(double ? XG_VOICE.plan(L.double) : []), XG_VOICE.introKey(r)], voiceKind(), `${double ? L.double + ' ' : ''}${T.title}. ${rules}`);
       if (r.type === 'race') prefetch(L.go);
-      else if (r.type === 'freeze') { prefetch(L.freeze); jokesFor(r.id).forEach((j) => prefetch(j.join(' '))); }
-      else if (r.type === 'steady') [L.steady, L.attack, L.hurry].forEach(prefetch);
-      else if (L[r.type]) prefetch(L[r.type]);
+      else if (r.type === 'freeze') { [L.freeze, L.attackFreeze].forEach(prefetch); jokesFor(r.id).forEach((j) => prefetch(j.join(' '))); }
+      else if (r.type === 'steady') [L.steady, L.attackSteady, L.hurry].forEach(prefetch);
+      else if (r.type === 'shake') [L.shake, L.attackShake].forEach(prefetch);
+      else if (r.type === 'spin') [L.spin, L.attackSpin].forEach(prefetch);
       else if (r.type === 'memory') { prefetch(L.memorize); prefetch(L.recall); }
       else if (room && room.round && room.round.q) prefetch(room.round.q.text);
     } else if (s.phase === 'active' && r.type === 'memory') {
@@ -498,10 +499,13 @@
     } else if (s.phase === 'active' && r.type === 'race') sayQuestion(L.go);
     else if (s.phase === 'active' && r.type === 'freeze') {
       const [a, b] = jokesFor(r.id).map((j) => j.join(' '));
-      sayQuestion([...line(L.freeze), 2, ...line(a), 1.5, ...line(b)], voiceKind(), `${L.freeze} ${a} ${b}`);
+      sayQuestion([...line(L.freeze), 2, ...line(L.attackFreeze), 0.7, ...line(a), 1.2, ...line(b)], voiceKind(), `${L.freeze} ${L.attackFreeze} ${a} ${b}`);
     } else if (s.phase === 'active' && r.type === 'steady') {
-      sayQuestion([...line(L.steady), 1.6, ...line(L.attack), 4, ...line(L.hurry)], voiceKind(), `${L.steady} ${L.attack}`);
-    } else if (s.phase === 'active' && XG.MOTION.includes(r.type)) sayQuestion(L[r.type]);
+      sayQuestion([...line(L.steady), 1.6, ...line(L.attackSteady), 4, ...line(L.hurry)], voiceKind(), `${L.steady} ${L.attackSteady}`);
+    } else if (s.phase === 'active' && XG.MOTION.includes(r.type)) { // shake, spin
+      const attack = r.type === 'shake' ? L.attackShake : L.attackSpin;
+      sayQuestion([...line(L[r.type]), 0.8, ...line(attack)], voiceKind(), `${L[r.type]} ${attack}`);
+    }
     else if (s.phase === 'active' && r.type !== 'reaction') sayQuestion(r.question);
   }
 
@@ -745,7 +749,7 @@
       app.innerHTML = `
         <div class="host-q">
           <div class="status-line"><span>${TYPES[r.type].icon} ${XG.roundLabel(r)}${r.multiplier > 1 ? ' · 🔥 Double points' : ''}</span><span class="race-tap" id="acount"></span><span class="js-cd"></span></div>
-          ${r.type === 'freeze' || r.type === 'steady' ? '<div class="clown"><span id="clown"></span><p id="joke"></p></div>' : ''}
+          <div class="clown ${r.goal ? 'slim' : ''}"><span id="clown"></span><p id="joke"></p></div>
           <div class="moves ${r.type} ${s.players.length > 6 ? 'many' : ''}" id="moves"></div>
         </div>`;
       XG.setDeadline(s.msLeft, r.limitMs);
@@ -786,9 +790,21 @@
     const t0 = performance.now() - Math.max(0, limitMs - s.msLeft);
     const goal = type === 'shake' || type === 'spin';
     const FUNNY = ['🤪', '🕺', '🐔', '🤡', '💃', '🙃', '🐒', '🥸'];
-    // Steady Waiter: ways to make someone else tip. All gentle: there are kids, grandparents and phones involved.
-    const ATTACKS = [['😈', 'Attack! Tip somebody else’s plate!'], ['🪶', 'Tickle somebody!'], ['🤪', 'Make a funny face!'], ['👉', 'Give a gentle little nudge!'], ['🌬️', 'Blow on a plate!'], ['🕺', 'Dance right next to someone!']];
-    const plan = [ATTACKS[0], ...ATTACKS.slice(1).sort(() => Math.random() - 0.5)];
+    // Mischief to suggest, a new one every few seconds (the first is also what the voice says). All gentle: there
+    // are kids, grandparents and phones involved. Spin Around is look-don't-touch: people are dizzy.
+    const L = XG_VOICE.LINES;
+    const MISCHIEF = {
+      steady: [['😈', L.attackSteady], ['🪶', 'Tickle somebody!'], ['🤪', 'Make a funny face!'], ['👉', 'Give a gentle little nudge!'], ['🌬️', 'Blow on a plate!'], ['🕺', 'Dance right next to someone!']],
+      shake: [['😈', L.attackShake], ['🎤', 'Sing in somebody’s ear!'], ['🤪', 'Make a funny face!'], ['🙈', 'Get in somebody’s way!'], ['🤣', 'Make somebody laugh!']],
+      spin: [['😈', L.attackSpin], ['↩️', 'Shout “Wrong way!”'], ['🤪', 'Make a funny face!'], ['🥳', 'Tell somebody they’ve already finished!'], ['🚫', 'No touching the spinners!']],
+      freeze: [['😈', L.attackFreeze]],
+    }[type];
+    const plan = [MISCHIEF[0], ...MISCHIEF.slice(1).sort(() => Math.random() - 0.5)];
+    const suggest = (sec) => {
+      const [face, text] = plan[Math.floor(sec / 2.8) % plan.length];
+      const j = document.getElementById('joke');
+      if (j.textContent !== text) { j.textContent = text; document.getElementById('clown').textContent = face; }
+    };
     let ids = '';
     const draw = () => {
       if (!box.isConnected || !room || !room.round || room.round.id !== rid || room.phase !== 'active') return clearInterval(timer);
@@ -808,7 +824,7 @@
           const n = r.steps.get(p.id) || 0;
           el.querySelector('i').style.width = `${Math.min(100, (n / r.goal) * 100)}%`;
           if (!a) av.style.transform = type === 'spin' ? `rotate(${n}deg)` : `rotate(${n ? (n % 2 ? 18 : -18) : 0}deg)`;
-          text = a ? `🏁 ${(a.ms / 1000).toFixed(1)}s` : type === 'spin' ? `${(n / 360).toFixed(1)} turns` : `${n}`;
+          text = a ? `🏁 ${(a.ms / 1000).toFixed(1)}s` : type === 'spin' ? `${(n / 360).toFixed(1)} / 3` : `${n}`;
           el.classList.toggle('done', !!a);
         } else if (r.live.has(p.id)) {
           const v = r.live.get(p.id);
@@ -829,13 +845,15 @@
       });
       const count = document.getElementById('acount');
       const here = players.filter((p) => p.connected);
-      if (goal) count.textContent = `${r.answers.size} / ${here.length} finished`;
+      if (goal) {
+        count.textContent = `${r.answers.size} / ${here.length} finished`;
+        suggest((performance.now() - t0) / 1000);
+      }
       else if (type === 'steady') {
         count.textContent = `${here.filter((p) => !(r.answers.has(p.id) && r.answers.get(p.id).ms < limitMs)).length} still balancing`;
         const sec = (performance.now() - t0) / 1000 - s.round.settleMs / 1000;
-        const [face, text] = sec < 0 ? ['🍽️', 'Get your plate flat…'] : plan[Math.min(plan.length - 1, Math.floor(sec / 2.6))];
-        const j = document.getElementById('joke');
-        if (j.textContent !== text) { j.textContent = text; document.getElementById('clown').textContent = face; }
+        if (sec >= 0) suggest(sec);
+        else { document.getElementById('clown').textContent = '🍽️'; document.getElementById('joke').textContent = 'Get your plate flat…'; }
       }
       else {
         const sec = (performance.now() - t0) / 1000;
@@ -843,7 +861,7 @@
         document.getElementById('clown').textContent = FUNNY[Math.floor(sec / 1.6) % FUNNY.length];
         const [one, two] = jokesFor(rid);
         const j = document.getElementById('joke');
-        const show = sec < 2.6 ? '🥶 FREEZE! 🥶' : sec < 5 ? one[0] : sec < 9 ? one.join(' ') : sec < 11.5 ? two[0] : two.join(' ');
+        const show = sec < 2.8 ? '🥶 FREEZE! 🥶' : sec < 5.2 ? MISCHIEF[0][1] : sec < 7.4 ? one[0] : sec < 10.4 ? one.join(' ') : sec < 12.6 ? two[0] : two.join(' ');
         if (j.textContent !== show) j.textContent = show;
       }
     };
