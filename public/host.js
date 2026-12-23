@@ -489,6 +489,7 @@
       sayQuestion([...(double ? XG_VOICE.plan(L.double) : []), XG_VOICE.introKey(r)], voiceKind(), `${double ? L.double + ' ' : ''}${T.title}. ${rules}`);
       if (r.type === 'race') prefetch(L.go);
       else if (r.type === 'freeze') { prefetch(L.freeze); jokesFor(r.id).forEach((j) => prefetch(j.join(' '))); }
+      else if (r.type === 'steady') [L.steady, L.attack, L.hurry].forEach(prefetch);
       else if (L[r.type]) prefetch(L[r.type]);
       else if (r.type === 'memory') { prefetch(L.memorize); prefetch(L.recall); }
       else if (room && room.round && room.round.q) prefetch(room.round.q.text);
@@ -498,6 +499,8 @@
     else if (s.phase === 'active' && r.type === 'freeze') {
       const [a, b] = jokesFor(r.id).map((j) => j.join(' '));
       sayQuestion([...line(L.freeze), 2, ...line(a), 1.5, ...line(b)], voiceKind(), `${L.freeze} ${a} ${b}`);
+    } else if (s.phase === 'active' && r.type === 'steady') {
+      sayQuestion([...line(L.steady), 1.6, ...line(L.attack), 4, ...line(L.hurry)], voiceKind(), `${L.steady} ${L.attack}`);
     } else if (s.phase === 'active' && XG.MOTION.includes(r.type)) sayQuestion(L[r.type]);
     else if (s.phase === 'active' && r.type !== 'reaction') sayQuestion(r.question);
   }
@@ -742,7 +745,7 @@
       app.innerHTML = `
         <div class="host-q">
           <div class="status-line"><span>${TYPES[r.type].icon} ${XG.roundLabel(r)}${r.multiplier > 1 ? ' · 🔥 Double points' : ''}</span><span class="race-tap" id="acount"></span><span class="js-cd"></span></div>
-          ${r.type === 'freeze' ? '<div class="clown"><span id="clown"></span><p id="joke"></p></div>' : ''}
+          ${r.type === 'freeze' || r.type === 'steady' ? '<div class="clown"><span id="clown"></span><p id="joke"></p></div>' : ''}
           <div class="moves ${r.type} ${s.players.length > 6 ? 'many' : ''}" id="moves"></div>
         </div>`;
       XG.setDeadline(s.msLeft, r.limitMs);
@@ -783,6 +786,9 @@
     const t0 = performance.now() - Math.max(0, limitMs - s.msLeft);
     const goal = type === 'shake' || type === 'spin';
     const FUNNY = ['🤪', '🕺', '🐔', '🤡', '💃', '🙃', '🐒', '🥸'];
+    // Steady Waiter: ways to make someone else tip. All gentle: there are kids, grandparents and phones involved.
+    const ATTACKS = [['😈', 'Attack! Tip somebody else’s plate!'], ['🪶', 'Tickle somebody!'], ['🤪', 'Make a funny face!'], ['👉', 'Give a gentle little nudge!'], ['🌬️', 'Blow on a plate!'], ['🕺', 'Dance right next to someone!']];
+    const plan = [ATTACKS[0], ...ATTACKS.slice(1).sort(() => Math.random() - 0.5)];
     let ids = '';
     const draw = () => {
       if (!box.isConnected || !room || !room.round || room.round.id !== rid || room.phase !== 'active') return clearInterval(timer);
@@ -824,7 +830,13 @@
       const count = document.getElementById('acount');
       const here = players.filter((p) => p.connected);
       if (goal) count.textContent = `${r.answers.size} / ${here.length} finished`;
-      else if (type === 'steady') count.textContent = `${here.filter((p) => !(r.answers.has(p.id) && r.answers.get(p.id).ms < limitMs)).length} still balancing`;
+      else if (type === 'steady') {
+        count.textContent = `${here.filter((p) => !(r.answers.has(p.id) && r.answers.get(p.id).ms < limitMs)).length} still balancing`;
+        const sec = (performance.now() - t0) / 1000 - s.round.settleMs / 1000;
+        const [face, text] = sec < 0 ? ['🍽️', 'Get your plate flat…'] : plan[Math.min(plan.length - 1, Math.floor(sec / 2.6))];
+        const j = document.getElementById('joke');
+        if (j.textContent !== text) { j.textContent = text; document.getElementById('clown').textContent = face; }
+      }
       else {
         const sec = (performance.now() - t0) / 1000;
         count.textContent = 'Don’t laugh! 🤫';

@@ -29,6 +29,8 @@
     shake: 'Shake, shake, shake!',
     spin: 'Round and round we go!',
     steady: 'Hold it steady!',
+    attack: 'Attack! Tip somebody else’s plate!',
+    hurry: 'Five seconds left! Get them!',
     freeze: 'Freeze!',
   };
   // Told during Freeze, to make people laugh. Each is [question, punch line], recorded as one line.

@@ -531,7 +531,7 @@
     function showOver() {
       const a = localAnswers[r.id];
       art.innerHTML = '';
-      if (r.type === 'steady' && a && a.ms < r.limitMs) { pad.classList.add('out'); art.innerHTML = '<div class="mv-icon">💥</div>'; say('Crash!', `You lasted ${(a.ms / 1000).toFixed(1)}s`); return; }
+      if (r.type === 'steady' && a && a.ms < r.limitMs) { pad.classList.add('out'); art.innerHTML = '<div class="mv-icon">💥</div>'; say('Crash!', `You lasted ${(a.ms / 1000).toFixed(1)}s. Now go tip someone else! 😈`); return; }
       pad.classList.add('finished');
       art.innerHTML = `<div class="mv-icon">${T.icon}</div>`;
       say(r.type === 'steady' ? 'You did it!' : 'You can move!', a && r.type === 'freeze' ? `${a.v}% statue` : '');
@@ -565,7 +565,7 @@
           pad.classList.toggle('risky', deg > allowed * 0.75);
           if (settling()) return say('Get it flat!', 'Phone on your open hand');
           sum += deg; count++;
-          say('Keep it level!', 'The circle is shrinking…');
+          say('Keep it level!', 'Tip someone else’s plate! 😈');
           if (deg > allowed) finish(Math.round((sum / count) * 10) / 10, elapsed());
         } else {
           if (settling()) return say('Hold it up!', 'Like you’re taking a photo');

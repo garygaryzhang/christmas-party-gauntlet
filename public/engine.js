@@ -25,7 +25,7 @@
     settleMs: 3000,
     shakeGoal: 40, shakeLimitMs: 20000,
     spinGoal: 1080, spinLimitMs: 30000, // degrees: 3 turns
-    steadyLimitMs: 25000,
+    steadyLimitMs: 15000,
     freezeLimitMs: 18000,
     memorizeMs: 7000,         // how long the row stays up (the same at every game speed)
     reactionMinDelay: 2000,   // random wait before a phone turns green…

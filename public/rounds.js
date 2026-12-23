@@ -9,7 +9,7 @@
   return {
     reaction: { icon: '⚡', title: 'Reaction Round', tag: 'Who taps first?', rules: 'Wait for your phone to turn <b>green</b>, then tap as fast as you can!' },
     race: { icon: '🏁', title: 'Animal Race', tag: 'Tap to run!', rules: 'Tap, tap, tap your phone as fast as you can to run to the finish!' },
-    steady: { icon: '🍽️', title: 'Steady Waiter', tag: 'Balance your phone', rules: 'Lay your phone flat on your open hand, and keep it level. No tables!' },
+    steady: { icon: '🍽️', title: 'Steady Waiter', tag: 'Tip everyone else', rules: 'Keep your phone flat on your open hand, and gently make everyone else tip theirs. No tables!' },
     shake: { icon: '🛎️', title: 'Jingle Bells', tag: 'Shake it!', rules: 'Hold on tight, and shake your phone like a sleigh bell!' },
     freeze: { icon: '🗿', title: 'Freeze', tag: 'Don’t laugh', rules: 'Hold your phone up like a camera. Don’t move, and don’t laugh!' },
     spin: { icon: '🌀', title: 'Spin Around', tag: 'Turn, or sit and tap', rules: 'Hug your phone and turn around three times. Or sit down and tap!' },

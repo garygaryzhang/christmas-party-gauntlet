@@ -15,7 +15,7 @@ Every game mixes fourteen kinds of round, from fast thumbs to brain teasers, so 
 | 🧩 **Picture Puzzle** | A picture with one piece missing: a grid of ornaments that follows a pattern, or a quilt that mirrors itself. Pick the piece that fits. | Sharp eyes |
 | 🏁 **Animal Race** | Tap, tap, tap! Everyone rides an animal around an oval track on the big screen, with the live order in the middle; 50 taps is one lap. | Kids |
 | ⏳ **Time Machine** | A question from one generation's childhood: 1940s–50s, 60s–70s, 80s, 90s, 2000s or today. The screen announces whose era it is ("this one's for the grandparents!"). | Whoever's era it is |
-| 🍽️ **Steady Waiter** | Balance your phone flat on your open hand; the allowed tilt keeps shrinking. | Steady hands |
+| 🍽️ **Steady Waiter** | Balance your phone flat on your open hand while gently making everyone else tip theirs. 15 seconds, and the allowed tilt keeps shrinking. | Steady hands |
 | 🛎️ **Jingle Bells** | First to 40 shakes. | Kids |
 | 🗿 **Freeze** | Hold the phone up and stay still while the iPad tells jokes. | Straight faces |
 | 🌀 **Spin Around** | Turn around three times, or sit and tap. | The dizzy |
