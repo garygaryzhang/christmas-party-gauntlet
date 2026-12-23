@@ -465,10 +465,19 @@
       this.eraOrder = shuffle(ERAS.map((e) => e.id));
       this.memoryOrder = shuffle(MEMORY_KIND_IDS);
       const unheard = (list, key) => { const l = shuffle(list); return [...l.filter((x) => !seen.has(key(x))), ...l.filter((x) => seen.has(key(x)))]; };
-      // Tunes: one of each kind in turn, Christmas songs last (there's plenty of Christmas already).
-      const kinds = [...shuffle(Object.keys(SONGS.KINDS).filter((k) => k !== 'xmas')), 'xmas'].map((k) => unheard(SONGS.TUNES.filter((x) => x.kind === k), (x) => x.t));
-      this.tuneQueue = Array.from({ length: Math.max(...kinds.map((l) => l.length)) }, (_, i) => kinds.map((l) => l[i]).filter(Boolean)).flat();
-      this.hitQueue = unheard(SONGS.HITS, (x) => x.t);
+      // Tunes the iPad plays: old favorites first, then classical, and Christmas songs last.
+      this.tuneQueue = ['old', 'classic', 'xmas'].flatMap((k) => unheard(SONGS.TUNES.filter((x) => x.kind === k), (x) => x.t));
+      // Hits for the DJ: the 80s, 90s and 2010s take turns, with every 6th song from the 60s. Other decades only after those run out.
+      const era = (e) => unheard(SONGS.HITS.filter((x) => x.era === e), (x) => x.t);
+      const main = shuffle(['1980s', '1990s', '2010s']).map(era);
+      const sixties = era('1960s');
+      this.hitQueue = [];
+      for (let turn = 0; main.some((l) => l.length); turn++) {
+        const list = main[turn % 3];
+        if (list.length) this.hitQueue.push(list.shift());
+        if (this.hitQueue.length % 6 === 5 && sixties.length) this.hitQueue.push(sixties.shift());
+      }
+      this.hitQueue.push(...sixties, ...unheard(SONGS.HITS.filter((x) => !this.hitQueue.includes(x) && !sixties.includes(x)), (x) => x.t));
       this.placeOrder = shuffle(PLACES.map((p) => p.id));
       const freshFirst = (themes) => Object.fromEntries(themes.map((e) => {
         const qs = shuffle(e.questions);

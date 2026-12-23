@@ -346,6 +346,15 @@ console.log(`✓ ${E.ERAS.length} eras, ${E.ERAS.reduce((n, e) => n + e.question
     assert.ok(tr.round.song.id && !tr.playerView(a).djSong);
     assert.equal(new Set(tr.round.q.options).size, 4);
     assert.equal(tr.round.q.options[tr.round.q.correct], tr.round.song.t);
+    assert.equal(tr.round.song.kind, 'old', 'old favorites come first');
+    for (let i = 0; i < 100; i++) {
+      tr.toLobby(); tr.start('tune');
+      assert.equal(new Set(tr.hitQueue).size, HITS.length, 'every hit once');
+      const eras = tr.hitQueue.slice(0, 12).map((x) => x.era);
+      assert.equal(eras.filter((e) => e === '1960s').length, 2);
+      assert.equal(new Set(eras.slice(0, 3)).size, 3, 'the 80s, 90s and 2010s first');
+      for (const e of ['1980s', '1990s', '2010s']) assert.ok(eras.filter((x) => x === e).length >= 3, `${e} in the first 12: ${eras}`);
+    }
     tr.toLobby();
     tr.setDj(dj); tr.start('tune');
     assert.ok(tr.playerView(dj).djSong.by && !tr.playerView(a).djSong && !JSON.stringify(tr.playerView(a)).includes(tr.round.song.by), 'only the DJ knows');
