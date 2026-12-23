@@ -27,7 +27,57 @@
     memorize: 'Remember this row!',
     recall: 'Which row was it?',
   };
+  // Announcements. A name goes after the winner lines; it's recorded separately (tools/names.txt).
+  const PARTY = {
+    winner: ['This round goes to…', 'And the winner is…', 'Gold star for…', 'Too good for the rest of us…', 'Make some noise for…', 'Santa is impressed with…'],
+    nobody: ['Nobody got that one! Even the elves are shaking their heads.', 'No winner this time! Santa saw nothing.', 'Nobody! Shall we blame the eggnog?'],
+    tie: "It's a tie!",
+    champion: 'The games are over! And the Christmas Party Olympics champion is…',
+    championTie: "The games are over! And it's a tie for the gold medal, between…",
+    and: 'and',
+    last: 'And now, a very special mention for last place…',
+    lastTie: 'And now, a very special mention for everyone tied for last place.',
+    look: 'Look at the screen!',
+    bye: 'We love you anyway! Merry Christmas, everyone!',
+    byeNoRoast: 'Well played! Merry Christmas, everyone!',
+  };
+  // For last place. Rule: joke about the score, never about the person. It might be a four-year-old, or a great-grandma.
+  const ROASTS = [
+    'Santa checked his list twice, and he still could not find your points.',
+    'The Christmas tree stood still all night, and it almost beat you.',
+    'Somewhere, a snowman is melting faster than you were tapping.',
+    'Even the fruitcake is surprised.',
+    'You were just saving your energy for dessert, right?',
+    'The reindeer would like to offer you some private lessons.',
+    'Were you using your phone as a plate for your cookies?',
+    'You put the oh no in ho, ho, oh no!',
+    'Good news! From here, you can only go up.',
+    'The turkey had a better day than you. And we ate the turkey.',
+  ];
+  // Characters, for players whose name isn't recorded. Plain faces are left out: nobody wants to be "the bald man".
+  const CHARACTERS = {
+    '👩‍🍳': 'chef', '👨‍🍳': 'chef', '👩‍🎤': 'rock star', '👨‍🎤': 'rock star', '👩‍🎨': 'artist', '👨‍🎨': 'artist', '👩‍🚀': 'astronaut', '👨‍🚀': 'astronaut',
+    '👩‍⚕️': 'doctor', '👨‍⚕️': 'doctor', '👩‍🏫': 'teacher', '👨‍🏫': 'teacher', '👩‍🚒': 'firefighter', '👨‍🚒': 'firefighter', '🕵️‍♀️': 'detective', '🕵️‍♂️': 'detective',
+    '🎅': 'Santa', '🤶': 'Mrs. Claus', '🧑‍🎄': 'Santa', '🧝‍♀️': 'elf', '🧝‍♂️': 'elf', '🧝': 'elf', '🦌': 'reindeer', '⛄': 'snowman', '☃️': 'snowman', '👼': 'angel', '🐧': 'penguin', '🐻‍❄️': 'polar bear',
+    '🐶': 'puppy', '🐱': 'kitty cat', '🐼': 'panda', '🐻': 'bear', '🦊': 'fox', '🐰': 'bunny', '🐯': 'tiger', '🦁': 'lion', '🐨': 'koala', '🐵': 'monkey', '🐸': 'frog', '🐷': 'piggy',
+    '🐮': 'cow', '🐭': 'mouse', '🐹': 'hamster', '🐺': 'wolf', '🐴': 'horse', '🐔': 'chicken', '🐤': 'baby chick', '🦉': 'owl', '🦄': 'unicorn', '🐲': 'dragon', '🐢': 'turtle', '🐙': 'octopus',
+    '🦸‍♀️': 'superhero', '🦸‍♂️': 'superhero', '🦹‍♀️': 'super villain', '🦹‍♂️': 'super villain', '🧙‍♀️': 'wizard', '🧙‍♂️': 'wizard', '🧚‍♀️': 'fairy', '🧚‍♂️': 'fairy', '👸': 'princess', '🤴': 'prince', '🧜‍♀️': 'mermaid', '🧜‍♂️': 'merman',
+    '🧛‍♀️': 'vampire', '🧛‍♂️': 'vampire', '🥷': 'ninja', '🧞‍♀️': 'genie', '🧞‍♂️': 'genie', '🤠': 'cowboy', '🥳': 'party animal', '😎': 'cool one', '🤓': 'genius', '🤖': 'robot', '👽': 'alien', '👻': 'ghost',
+  };
   const MAX_NUMBER = 150;
+
+  // "Zoë", "zoe" and "Zoe 2" (the second Zoe in the room) are all said "Zoe".
+  const cleanName = (name) => String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]+/g, ' ').trim();
+  // The clips that say who a player is: their name if every word of it is recorded, else their character
+  // (`character` is the avatar without its skin tone), else "Look at the screen!".
+  function whoKeys(name, character, has) {
+    const n = cleanName(name);
+    if (n && has('m:' + n)) return ['m:' + n];
+    const words = n.split(' ').map((w) => 'm:' + w);
+    if (n && words.every(has)) return words;
+    if (CHARACTERS[character]) return ['c:' + CHARACTERS[character]];
+    return ['q:' + PARTY.look];
+  }
 
   // The clip keys that read this question, in order.
   function plan(text) {
@@ -51,6 +101,7 @@
     const body = key.slice(2);
     if (key.startsWith('w:')) return WORDS[body];
     if (key.startsWith('n:')) return body;
+    if (key.startsWith('c:')) return /^(Santa|Mrs)/.test(body) ? `${body}!` : `The ${body}!`;
     const m = body.match(/^How many (.+)\?$/);
     if (m && COUNT_WORDS[m[1]]) return `How many ${COUNT_WORDS[m[1]]}?`;
     return body;
@@ -62,10 +113,11 @@
     Object.keys(WORDS).forEach((w) => keys.add('w:' + w));
     for (let i = 0; i <= MAX_NUMBER; i++) keys.add('n:' + i);
     Object.keys(COUNT_WORDS).forEach((e) => keys.add(`q:How many ${e}?`));
-    ['What color are the letters?', 'Which piece is missing?', ...Object.values(LINES)].forEach((q) => keys.add('q:' + q));
+    ['What color are the letters?', 'Which piece is missing?', ...Object.values(LINES), ...Object.values(PARTY).flat(), ...ROASTS].forEach((q) => keys.add('q:' + q));
+    Object.values(CHARACTERS).forEach((c) => keys.add('c:' + c));
     questionTexts.forEach((q) => keys.add('q:' + q));
     return [...keys];
   }
 
-  return { plan, introKey, speakText, allKeys, LINES, COUNT_WORDS, MAX_NUMBER };
+  return { plan, introKey, PARTY, ROASTS, CHARACTERS, cleanName, whoKeys, speakText, allKeys, LINES, COUNT_WORDS, MAX_NUMBER };
 });

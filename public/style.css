@@ -408,3 +408,10 @@ body.host .reveal .piece { --pw: 64px; }
 .runner .rider { position: absolute; left: 0; bottom: 12%; font-size: calc(var(--lane) * .5); line-height: 1; }
 .runner.moving .mount { animation: gallop .24s ease-in-out infinite; }
 @keyframes gallop { 0%, 100% { transform: scaleX(-1); } 50% { transform: scaleX(-1) translateY(-14%) rotate(8deg); } }
+
+/* ---------------------------------------------------- ANNOUNCEMENTS --- */
+.winner-banner { text-align: center; font-size: 2rem; font-weight: 800; padding: 12px 20px; margin-bottom: 18px; border-radius: 16px; color: #3a2a00; background: linear-gradient(90deg, #f9d65c, #ffe9a3, #f9d65c); animation: pop .4s ease; }
+.winner-banner.none { background: var(--card); color: var(--text); }
+.roast { animation: pop .4s ease backwards; max-width: 760px; margin: 0 auto 18px; text-align: center; font-size: 1.2rem; }
+.roast p { margin: 8px 0 0; font-size: 1.5rem; font-weight: 800; color: var(--gold); }
+@media (max-width: 900px) { .winner-banner { font-size: 1.4rem; } }

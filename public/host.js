@@ -267,6 +267,7 @@
   };
   const buffers = new Map(); // clip url -> Promise<AudioBuffer>
   function loadClip(url) {
+    if (typeof url === 'number') return Promise.resolve(url); // a pause
     if (!buffers.has(url)) {
       const p = fetch(url).then((r) => { if (!r.ok) throw new Error(url); return r.arrayBuffer(); })
         .then((data) => new Promise((ok, fail) => getCtx().decodeAudioData(data, ok, fail)));
@@ -279,9 +280,10 @@
   function clipUrls(what, kind = voiceKind()) {
     if (!manifest || kind === 'ipad' || !window.XG_VOICE) return null;
     const keys = Array.isArray(what) ? what : XG_VOICE.plan(what);
-    const ids = keys.map((k) => manifest.clips[k]);
-    return ids.every(Boolean) ? ids.map((id) => `voice/${kind}/${id}.mp3`) : null;
+    const ids = keys.map((k) => (typeof k === 'number' ? k : clipId(k)));
+    return ids.every(Boolean) ? ids.map((id) => (typeof id === 'number' ? id : `voice/${kind}/${id}.mp3`)) : null;
   }
+  const clipId = (k) => manifest && manifest.clips[k];
   const prefetch = (text) => { const urls = text && voiceOn && clipUrls(text); if (urls) urls.forEach((u) => loadClip(u).catch(() => {})); };
 
   /* iPads sometimes put Web Audio to sleep mid-game (it says "interrupted", or says "running" while its
@@ -311,6 +313,7 @@
   async function playWithElement(urls, token) {
     for (const url of urls) {
       if (token !== sayToken) return;
+      if (typeof url === 'number') { await wait(url * 1000); continue; }
       clipEl.src = url;
       await clipEl.play();
       await new Promise((ok) => { clipEl.onended = ok; clipEl.onpause = ok; clipEl.onerror = ok; });
@@ -342,6 +345,7 @@
         const ctx = getCtx();
         let t = ctx.currentTime + 0.05;
         for (const buf of bufs) {
+          if (typeof buf === 'number') { t += buf; continue; }
           const src = ctx.createBufferSource();
           src.buffer = buf;
           src.connect(ctx.destination);
@@ -405,8 +409,61 @@
     if (voiceOn) sayQuestion(SAMPLE); else stopVoice();
   };
 
+  /* Announcements: each round's winner, then the champion and a (gentle) roast of last place. */
+  const P = XG_VOICE.PARTY;
+  const line = (text) => XG_VOICE.plan(text);
+  const who = (p) => {
+    const info = XG_AVATARS.info(p.avatar);
+    return XG_VOICE.whoKeys(p.name, info && info.base, (k) => !!clipId(k));
+  };
+  const together = (players) => players.flatMap((p, i) => (i ? [...line(P.and), ...who(p)] : who(p)));
+  const names = (players) => players.map((p) => p.name).join(' and ');
+  // Everyone sharing the top score of a round (nobody, if no one scored).
+  const roundWinners = (r) => r.results.filter((x) => x.points > 0 && x.points === Math.max(...r.results.map((y) => y.points)));
+
+  function announceRound(r) {
+    const chimeTime = 0.7;
+    const won = roundWinners(r);
+    if (!won.length) {
+      const text = P.nobody[r.number % P.nobody.length];
+      return sayQuestion([chimeTime, ...line(text)], voiceKind(), text);
+    }
+    if (won.length > 1) {
+      const few = won.length <= 3 ? won : []; // more than that would take too long to read out
+      return sayQuestion([chimeTime, ...line(P.tie), ...together(few)], voiceKind(), `${P.tie} ${names(few)}`);
+    }
+    const text = P.winner[r.number % P.winner.length];
+    return sayQuestion([chimeTime, ...line(text), ...who(won[0])], voiceKind(), `${text} ${won[0].name}!`);
+  }
+
+  const ROAST_KEY = 'xg.roast';
+  const roastOn = () => localStorage.getItem(ROAST_KEY) !== 'off';
+  let roastAt = 0; // when the roast appears: about when the voice gets to it
+  let roast = null; // picked once per game, so it doesn't change while the final screen is up
+  // Who gets roasted: whoever has the lowest score, unless everybody has the same.
+  function lastPlace(s) {
+    const low = Math.min(...s.players.map((p) => p.score));
+    const last = s.players.filter((p) => p.score === low);
+    return roastOn() && last.length < s.players.length ? last : [];
+  }
+  function announceFinal(s) {
+    const top = s.players.filter((p) => p.rank === 1 && p.score > 0);
+    const last = lastPlace(s);
+    const keys = [1.3]; // let the fanfare finish
+    let text = '';
+    if (top.length === 1) { keys.push(...line(P.champion), 0.5, ...who(top[0])); text += `${P.champion} ${top[0].name}! `; }
+    else if (top.length) { const few = top.slice(0, 4); keys.push(...line(P.championTie), 0.3, ...together(few)); text += `${P.championTie} ${names(few)}! `; }
+    if (last.length) {
+      keys.push(1.2, ...(last.length === 1 ? [...line(P.last), 0.3, ...who(last[0])] : line(P.lastTie)), 0.4, ...line(roast), 0.7, ...line(P.bye));
+      text += `${last.length === 1 ? `${P.last} ${last[0].name}!` : P.lastTie} ${roast} ${P.bye}`;
+    } else { keys.push(0.6, ...line(P.byeNoRoast)); text += P.byeNoRoast; }
+    sayQuestion(keys, voiceKind(), text);
+  }
+
   // Each round's name and rules are read on its intro screen, then the question when it appears.
   function narrate(s) {
+    if (s.phase === 'results') return announceRound(s.round);
+    if (s.phase === 'final') return announceFinal(s);
     const r = s.round;
     if (!r) return;
     const L = XG_VOICE.LINES;
@@ -487,7 +544,7 @@
       else if (s.phase === 'intro') drawIntro(s);
       else if (s.phase === 'active') drawActive(s);
       else if (s.phase === 'results') { drawResults(s); chime(); }
-      else if (s.phase === 'final') { drawFinal(s); fanfare(); confetti(); }
+      else if (s.phase === 'final') { roast = XG_VOICE.ROASTS[Math.floor(Math.random() * XG_VOICE.ROASTS.length)]; roastAt = Date.now() + (voiceOn ? 8000 : 3000); drawFinal(s); fanfare(); confetti(); }
       if (s.phase === 'active' && prevPhase === 'intro') tone(1046, 0.25, 'triangle', 0.15);
       narrate(s);
     } else {
@@ -546,6 +603,9 @@
             <label class="opt-row">Read questions aloud with
               <select id="voiceKind">${Object.entries(VOICE_KINDS).map(([k, label]) => `<option value="${k}" ${k === voiceKind() ? 'selected' : ''}>${label}</option>`).join('')}</select>
             </label>
+            <label class="opt-row">Tease last place at the end 🔥
+              <select id="roast"><option value="on" ${roastOn() ? 'selected' : ''}>On</option><option value="off" ${roastOn() ? '' : 'selected'}>Off</option></select>
+            </label>
             <label class="opt-row">Next round starts by itself after
               <select id="autoNext">${AUTO_CHOICES.map((n) => `<option value="${n}" ${n === autoNextSec() ? 'selected' : ''}>${n ? `${n} seconds` : 'Off (tap Next)'}</option>`).join('')}</select>
             </label>
@@ -572,6 +632,7 @@
       if (!voiceOn) { voiceOn = true; localStorage.setItem('xg.voice', 'on'); syncVoiceBtn(); }
       sayQuestion(SAMPLE, e.target.value); // a sample, so you can hear the voice
     });
+    document.getElementById('roast').addEventListener('change', (e) => localStorage.setItem(ROAST_KEY, e.target.value));
     document.getElementById('pace').addEventListener('change', (e) => {
       localStorage.setItem('xg.pace', e.target.value);
       act.pace(e.target.value);
@@ -789,7 +850,12 @@
         <p class="muted" style="font-size:1.2rem">${winners.length} of ${r.results.length} got it right</p>`;
     }
     const last = r.number >= r.total;
+    const won = roundWinners(r);
+    const banner = won.length
+      ? `🏆 ${won.length > 1 ? "It's a tie!" : 'Round winner:'} ${won.length <= 3 ? won.map((x) => `<b>${esc(x.avatar)} ${esc(x.name)}</b>`).join(' & ') : ''}`
+      : '🙈 No winner this round!';
     app.innerHTML = `
+      <div class="winner-banner ${won.length ? '' : 'none'}">${banner}</div>
       <div class="results">
         <section class="card">${left}</section>
         <section><h2>🏆 Leaderboard <span class="muted small">after round ${r.number} of ${r.total}</span></h2>${leaderboard(s.players, true)}</section>
@@ -825,6 +891,7 @@
 
   function drawFinal(s) {
     const top = s.players.slice(0, 3);
+    const roasted = lastPlace(s);
     const order = [1, 0, 2].filter((i) => top[i]);
     app.innerHTML = `
       <div class="center"><h1 style="font-size:3rem">🏅 Christmas Olympics Medal Ceremony 🏅</h1></div>
@@ -832,6 +899,7 @@
         const p = top[i];
         return `<div class="pod p${i + 1}"><div class="av">${esc(p.avatar)}</div><div class="nm">${esc(p.name)}</div><div class="sc">${fmt(p.score)} pts</div><div class="stand">${i + 1}</div></div>`;
       }).join('')}</div>
+      ${roasted.length ? `<div class="card roast" style="animation-delay:${roastAt - Date.now()}ms"><b>🔥 A special mention for last place: ${roasted.length <= 3 ? roasted.map((p) => `${esc(p.avatar)} ${esc(p.name)}`).join(' & ') : `${roasted.length} of you`}</b><p>“${esc(roast)}”</p></div>` : ''}
       ${s.players.length > 3 ? `<div class="final-rest">${leaderboard(s.players.slice(3), false)}</div>` : ''}
       <p class="center muted" style="margin-top:20px;font-size:1.2rem">Merry Christmas! 🎅🎄</p>`;
     setActions(`

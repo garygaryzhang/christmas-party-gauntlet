@@ -82,6 +82,15 @@ console.log('✓ game speeds');
   const introKeys = [...E.ROUND_TYPES.filter((t) => t !== 'timemachine' && t !== 'memory').map((type) => ({ type })),
     ...E.ERAS.map((era) => ({ type: 'timemachine', era })), ...Object.keys(E.MEMORY_KINDS).map((id) => ({ type: 'memory', memory: { id } }))].map(V.introKey);
   for (const key of introKeys) if (!manifest.clips[key]) missing.add(key);
+  // Announcements: all the lines, and every character that has a spoken name.
+  for (const t of [...Object.values(V.PARTY).flat(), ...V.ROASTS]) if (!manifest.clips['q:' + t]) missing.add(t);
+  for (const [a, c] of Object.entries(V.CHARACTERS)) { assert.ok(E.AVATARS.info(a), `${a} can be picked`); if (!manifest.clips['c:' + c]) missing.add(c); }
+  const has = (k) => !!manifest.clips[k];
+  assert.deepEqual(V.whoKeys('Grandma 2', '🐼', has), ['m:grandma']);
+  assert.deepEqual(V.whoKeys('Uncle Bob', '🐼', has), ['m:uncle', 'm:bob']);
+  assert.deepEqual(V.whoKeys('Zoë', '🐼', has), ['m:zoe']);
+  assert.deepEqual(V.whoKeys('Xqzt', '🐼', has), ['c:panda']);
+  assert.deepEqual(V.whoKeys('小明', '👩', has), ['q:' + V.PARTY.look]);
   assert.deepEqual([...missing], [], 'questions without a recording: run tools/make_voice.py');
   assert.deepEqual(V.plan('12 × 7 = ?'), ['w:whatIs', 'n:12', 'w:times', 'n:7']);
   assert.deepEqual(V.plan('5 + ? = 12'), ['n:5', 'w:plusWhat', 'n:12']);
