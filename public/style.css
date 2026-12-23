@@ -195,7 +195,8 @@ body.host main { min-height: 100vh; padding: 28px 36px 120px; max-width: 1500px;
 .join-card .qr { width: min(44vh, 100%, 460px); aspect-ratio: 1; background: #fff; border-radius: 18px; padding: 8px; }
 .join-card .qr svg { width: 100%; height: 100%; display: block; }
 .lobby-games ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.lobby-games li { display: flex; align-items: center; gap: 12px; background: var(--card); border: 1px solid var(--card-line); border-radius: 14px; padding: 4px 14px; }
+.lobby-games li button { width: 100%; font: inherit; color: inherit; text-align: left; cursor: pointer; display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--card-line); border-radius: 12px; padding: 4px 12px; }
+.lobby-games #tryHint { margin: 8px 0 0; }
 .lobby-games .gi { font-size: 1.8rem; line-height: 1; }
 .lobby-games b { display: block; font-size: 1.05rem; line-height: 1.2; }
 .lobby-games small { color: var(--muted); font-size: .9rem; }
@@ -426,3 +427,40 @@ body.host .reveal .piece { --pw: 64px; }
 .roast { animation: pop .4s ease backwards; max-width: 760px; margin: 0 auto 18px; text-align: center; font-size: 1.2rem; }
 .roast p { margin: 8px 0 0; font-size: 1.5rem; font-weight: 800; color: var(--gold); }
 @media (max-width: 900px) { .winner-banner { font-size: 1.4rem; } }
+
+/* ------------------------------------------------------ MOTION GAMES --- */
+@media (min-width: 901px) { .lobby-games small { display: none; } .lobby-games .gi { font-size: 1.4rem; } .lobby-games ul { gap: 5px; } .lobby-games #tryHint { font-size: .9rem; } }
+#motionBox { margin-top: 14px; }
+.motion-ok { color: #5ef0a1; font-weight: 800; }
+.btn.sit { background: #fff2; color: #fff; } .btn.sit.on { background: var(--gold); color: #222; }
+.mv-icon { font-size: 8rem; line-height: 1.2; transition: transform .08s; display: inline-block; }
+.react.move.shake { background: radial-gradient(circle at 50% 40%, #e09f1f, #7a3b00); }
+.react.move.spin { background: radial-gradient(circle at 50% 40%, #8e5cf0, #2f1470); }
+.react.move.steady, .react.move.freeze { background: radial-gradient(circle at 50% 40%, #2f8fd8, #0b2f57); }
+.react.move.risky { background: radial-gradient(circle at 50% 40%, #ff7b3a, #8f2a0c); }
+.react.move.out { background: radial-gradient(circle at 50% 40%, #6b1d70, #2b0a33); }
+.react.move.finished { background: radial-gradient(circle at 50% 40%, #f4b400, #9a5b00); }
+.level { position: relative; width: 86vw; height: 86vw; max-width: 60vh; max-height: 60vh; margin: 0 auto; display: grid; place-items: center; }
+.level u { position: absolute; border-radius: 50%; border: 5px solid #fff; background: #fff2; }
+.level i { font-style: normal; font-size: 4.5rem; line-height: 1; }
+.follow { position: fixed; font-size: 7rem; line-height: 1; transform: translate(-50%, -50%); pointer-events: none; }
+.moves { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 18px; }
+.moves.many { grid-template-columns: 1fr 1fr; }
+.mv { display: grid; grid-template-columns: 64px 9rem 1fr 5.5rem; align-items: center; gap: 12px; background: var(--card); border: 2px solid var(--card-line); border-radius: 16px; padding: 6px 16px; font-size: 1.4rem; }
+.moves.many .mv { grid-template-columns: 50px 6.5rem 1fr 4.6rem; font-size: 1.15rem; gap: 8px; }
+.mv b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mv small { font-size: 1em; font-weight: 800; text-align: right; }
+.mv-av { font-size: 2.8rem; line-height: 1.15; text-align: center; transition: transform .12s linear; }
+.mv u { height: 20px; border-radius: 99px; background: #0006; overflow: hidden; }
+.mv u i { display: block; height: 100%; width: 0; border-radius: 99px; background: var(--c); transition: width .15s linear; }
+.mv.done { border-color: var(--gold); }
+.moves.steady, .moves.freeze { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.moves.steady .mv, .moves.freeze .mv { display: flex; flex-direction: column; gap: 4px; text-align: center; padding: 14px 8px; font-size: 1.2rem; }
+.moves.steady .mv b, .moves.freeze .mv b { max-width: 100%; }
+.moves.steady .mv-av { font-size: 4rem; border-bottom: 5px solid var(--c); padding: 0 14px; }
+.mv.out { opacity: .5; }
+.moves.freeze .mv { background: rgba(120, 200, 255, calc(var(--ice, 1) * .45)); }
+.clown { text-align: center; }
+.clown span { font-size: 9rem; line-height: 1.15; display: inline-block; animation: silly .8s ease-in-out infinite; }
+.clown p { font-size: 2.2rem; font-weight: 900; margin: 6px auto 0; min-height: 2.6em; max-width: 900px; }
+@keyframes silly { 0%, 100% { transform: rotate(-16deg); } 50% { transform: rotate(16deg) translateY(-14px) scale(1.08); } }

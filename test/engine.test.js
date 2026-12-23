@@ -4,7 +4,7 @@ const assert = require('assert');
 const E = require('../public/engine.js');
 const { Room, CONFIG } = E;
 
-CONFIG.introMs = 20; CONFIG.finalIntroMs = 0; // speed things up
+CONFIG.introMs = 20; CONFIG.motionIntroMs = 0; CONFIG.finalIntroMs = 0; // speed things up
 CONFIG.allAnsweredMs = 20;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn, ms = 3000) {
@@ -83,7 +83,7 @@ console.log('✓ game speeds');
     ...E.ERAS.map((era) => ({ type: 'timemachine', era })), ...E.PLACES.map((era) => ({ type: 'places', era })), ...Object.keys(E.MEMORY_KINDS).map((id) => ({ type: 'memory', memory: { id } }))].map(V.introKey);
   for (const key of introKeys) if (!manifest.clips[key]) missing.add(key);
   // Announcements: all the lines, and every character that has a spoken name.
-  for (const t of [...Object.values(V.PARTY).flat(), ...V.ROASTS]) if (!manifest.clips['q:' + t]) missing.add(t);
+  for (const t of [...Object.values(V.PARTY).flat(), ...V.ROASTS, ...V.JOKES.map((j) => j.join(' '))]) if (!manifest.clips['q:' + t]) missing.add(t);
   for (const [a, c] of Object.entries(V.CHARACTERS)) { assert.ok(E.AVATARS.info(a), `${a} can be picked`); if (!manifest.clips['c:' + c]) missing.add(c); }
   const has = (k) => !!manifest.clips[k];
   assert.deepEqual(V.whoKeys('Grandma 2', '🐼', has), ['m:grandma']);
@@ -156,16 +156,46 @@ assert.ok(Q.length >= 130);
 assert.equal(new Set(Q.map((q) => q.q)).size, Q.length, 'no duplicate trivia');
 console.log(`✓ question generators (${styles.size} math styles, ${Q.length} trivia questions)`);
 
-for (const n of E.ROUND_CHOICES) {
-  const s = E.makeSchedule(n);
+for (const n of E.ROUND_CHOICES) for (const motion of E.MOTION_CHOICES) for (let i = 0; i < 200; i++) {
+  const s = E.makeSchedule(n, motion, true);
+  const moving = (t) => t === 'race' || E.MOTION_TYPES.includes(t);
   assert.equal(s.length, n);
   assert.equal(s[0], 'reaction', 'reaction opens the game');
-  assert.ok(s.every((t, i) => i === 0 || t !== s[i - 1]), 'no type twice in a row');
-  if (n >= 10) {
-    assert.equal(new Set(s.slice(0, 10)).size, E.ROUND_TYPES.length, 'every type in each block of 10');
-  }
+  assert.ok(s.every((t, j) => j === 0 || (t !== s[j - 1] && !(moving(t) && moving(s[j - 1])))), 'no repeats, and a rest after moving');
+  const first = s.slice(0, 10);
+  assert.equal(new Set(first).size, 10, '10 different games in the first 10 rounds');
+  assert.ok(first.includes('trivia'), 'family questions get asked');
+  assert.equal(first.filter((t) => E.MOTION_TYPES.includes(t)).length, motion === 'off' ? 0 : 2);
+  if (motion !== 'on') assert.ok(!s.includes('spin'));
+  if (n >= 20) assert.equal(new Set(s).size, E.ROUND_TYPES.length - { on: 0, nospin: 1, off: 4 }[motion], 'everything gets a turn');
 }
 console.log('✓ schedules');
+
+// Motion detectors, fed pretend movement at 60 samples a second.
+{
+  const M = require('../public/motion.js');
+  const run = (detect, secs, at) => { let out; for (let t = 0; t <= secs * 1000; t += 1000 / 60) out = detect({ t, a: null, w: [0, 0, 0], ...at(t / 1000) }); return out; };
+  const wave = (hz, size) => (t) => ({ g: [size * Math.sin(2 * Math.PI * hz * t), -9.8, 0], a: [size * Math.sin(2 * Math.PI * hz * t), 0, 0] });
+  const near = (x, lo, hi, what) => assert.ok(x >= lo && x <= hi, `${what}: ${x} not in ${lo}–${hi}`);
+  near(run(M.shake(), 5, wave(4, 15)), 38, 41, '4 shakes back and forth a second');
+  near(run(M.shake(), 5, wave(2, 10)), 18, 21, 'gentle shaking');
+  near(run(M.shake(), 5, (t) => ({ g: [0, 0, 0], a: [15 * Math.cos(20 * t), 15 * Math.sin(20 * t), 0] })), 20, 50, 'shaking in circles');
+  assert.equal(run(M.shake(), 5, wave(2, 3)), 0, 'walking about is not shaking');
+  near(run(M.spin(), 6, () => ({ g: [0, -9.8, 0], w: [0, 180, 0] })), 1060, 1090, 'three turns');
+  near(run(M.spin(), 6, () => ({ g: [0, -9.8, 0], w: [0, -180, 0] })), 1060, 1090, 'three turns the other way');
+  near(run(M.spin(), 10, (t) => ({ g: [0, -9.8, 0], w: [0, 300 * Math.sin(12 * t), 0] })), 0, 60, 'wiggling is not spinning');
+  const leaning = (deg, sign = 1) => () => ({ g: [9.8 * Math.sin(deg * Math.PI / 180), 0, sign * 9.8 * Math.cos(deg * Math.PI / 180)] });
+  near(run(M.tilt(), 1, leaning(0, -1)), 0, 0.5, 'flat (iPhone)');
+  near(run(M.tilt(), 1, leaning(20, -1)), 19.5, 20.5, 'leaning (iPhone)');
+  near(run(M.tilt(), 1, leaning(20)), 19.5, 20.5, 'leaning (Android)');
+  const holding = (a, w, flat) => (t) => ({ g: flat ? [0, 0, -9.8] : [0, -9.8, 0], a: [a * Math.sin(40 * t), 0, 0], w: [w, 0, 0] });
+  const statue = run(M.still(), 15, holding(0.15, 3));
+  const giggle = run(M.still(), 15, holding(1.5, 25));
+  const table = run(M.still(), 15, holding(0, 0, true));
+  near(statue.value, 80, 95, 'statue'); near(giggle.value, 20, 55, 'giggling'); assert.ok(table.value < giggle.value && !table.up, 'no tables');
+  console.log(`✓ motion detectors (statue ${statue.value}%, giggling ${giggle.value}%, on a table ${table.value}%)`);
+}
+
 
 // Time Machine eras: every question valid, no duplicates anywhere.
 const allQ = new Set(Q.map((q) => q.q));
@@ -201,7 +231,8 @@ console.log(`✓ ${E.ERAS.length} eras, ${E.ERAS.reduce((n, e) => n + e.question
   room.start();
   const fresh = room.triviaQueue.slice(1, Q.length - 100 + 1);
   assert.ok(fresh.every((q) => !room.seenTrivia.includes(q.q)), 'unseen questions come first');
-  assert.deepEqual([...new Set(room.schedule)].sort(), [...E.ROUND_TYPES].sort());
+  // One of everything we want to check, whatever was dealt.
+  room.schedule = ['reaction', 'trivia', 'steady', 'timemachine', 'race', 'places', 'shake', 'memory', 'freeze', 'puzzle'];
 
   const erasSeen = [];
   for (let n = 1; n <= 10; n++) {
@@ -235,6 +266,21 @@ console.log(`✓ ${E.ERAS.length} eras, ${E.ERAS.reduce((n, e) => n + e.question
       room.answer(k, { roundId: r.id, ms: 6000 });
       room.next(); // time's up: Grandma and Dad are still running
       expected[k] += 1000 * mult; expected[g] += 800 * mult; if (!dadOffline) expected[d] += 650 * mult;
+    } else if (r.type === 'shake') {
+      room.steps(g, { roundId: r.id, n: 12 });
+      room.answer(k, { roundId: r.id, ms: 6000 }); room.answer(d, { roundId: r.id, ms: 7000 });
+      assert.equal(room.playerView(g).steps, 12);
+      room.next();
+      expected[k] += 1000 * mult; expected[d] += 800 * mult; expected[g] += 650 * mult;
+    } else if (r.type === 'steady') { // Dad's phone is off: he gets nothing. Grandma never sends an ending: she lasted.
+      room.liveValue(g, { roundId: r.id, v: 4 }); room.liveValue(k, { roundId: r.id, v: 9 });
+      room.answer(k, { roundId: r.id, ms: 9000, v: 11 });
+      room.next();
+      assert.ok(room.round.results[0].full && room.round.results[2].missed);
+      expected[g] += 1000 * mult; expected[k] += 800 * mult;
+    } else if (r.type === 'freeze') {
+      room.answer(g, { roundId: r.id, ms: r.limitMs, v: 90.1 }); room.answer(k, { roundId: r.id, ms: r.limitMs, v: 40 }); room.answer(d, { roundId: r.id, ms: r.limitMs, v: 90.1 });
+      expected[g] += 1000 * mult; expected[d] += 1000 * mult; expected[k] += 650 * mult;
     } else {
       if (r.type === 'trivia') assert.equal(view.question, 'What did Uncle Mike burn in 2019?', 'family question first');
       if (r.type === 'timemachine' || r.type === 'places') { assert.ok(view.era && view.era.label); erasSeen.push(view.era.label); }
@@ -272,6 +318,18 @@ console.log(`✓ ${E.ERAS.length} eras, ${E.ERAS.reduce((n, e) => n + e.question
   assert.deepEqual(room.standings().map((p) => p.id), order);
   console.log('✓ final', room.standings().map((p) => `${p.name} ${p.score}`).join(', '));
   room.destroy();
+
+  // Practice: one game, then back to the lobby with no scores.
+  const pr = new Room({ onUpdate() {} });
+  pr.join({ name: 'A' });
+  pr.start('spin');
+  assert.ok(pr.hostView().round.practice);
+  await until(() => pr.phase === 'active');
+  pr.next(); assert.equal(pr.phase, 'results');
+  pr.next(); assert.equal(pr.phase, 'lobby');
+  pr.setMotion('nospin'); pr.start(); assert.equal(pr.schedule.length, 10); assert.ok(!pr.practice && !pr.schedule.includes('spin'));
+  pr.destroy();
+  console.log('✓ practice games');
 
   // Restoring mid-question scores what came in instead of hanging.
   const r3 = new Room({ rounds: 10, onUpdate() {} });

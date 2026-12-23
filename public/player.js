@@ -4,6 +4,7 @@
   const { esc, fmt, MARKERS, TYPES } = XG;
   const app = document.getElementById('app');
   const AVATARS = window.XG_AVATARS;
+  const M = window.XG_MOTION;
 
   const load = (k) => { try { return JSON.parse(localStorage.getItem('xg.' + k)); } catch { return null; } };
   const save = (k, v) => (v == null ? localStorage.removeItem('xg.' + k) : localStorage.setItem('xg.' + k, JSON.stringify(v)));
@@ -82,6 +83,7 @@
       case 'active':
         if (s.round.type === 'reaction') return `react:${rid}`;
         if (s.round.type === 'race') return `race:${rid}`;
+        if (XG.MOTION.includes(s.round.type)) return `move:${rid}`;
         return `q:${rid}:${s.answered || localAnswers[rid] ? 'y' : 'n'}`;
       case 'results': return `res:${rid}`;
       case 'final': return `final:${s.me ? s.me.rank : ''}`;
@@ -109,7 +111,7 @@
     const s = state;
     if (s.phase === 'lobby') drawLobby(s);
     else if (s.phase === 'intro') drawIntro(s);
-    else if (s.phase === 'active') s.round.type === 'reaction' ? drawReaction(s) : s.round.type === 'race' ? drawRace(s) : drawQuestion(s);
+    else if (s.phase === 'active') s.round.type === 'reaction' ? drawReaction(s) : s.round.type === 'race' ? drawRace(s) : XG.MOTION.includes(s.round.type) ? drawMotion(s) : drawQuestion(s);
     else if (s.phase === 'results') drawResults(s);
     else if (s.phase === 'final') drawFinal(s);
   }
@@ -175,6 +177,7 @@
       const err = document.getElementById('err');
       if (code.length !== 4) { err.textContent = 'The room code has 4 letters.'; codeEl.focus(); return; }
       if (!name) { err.textContent = 'Please enter your name.'; nameEl.focus(); return; }
+      askMotion(); // must come straight from this tap, or the iPhone won't ask
       save('name', name); save('avatar', avatar());
       joinError = '';
       joining = { code };
@@ -197,9 +200,11 @@
           <p><b>Look at the big screen!</b></p>
           <p class="muted">The game starts when the host is ready.</p>
         </div>
+        <div id="motionBox"></div>
         <p class="muted small" style="margin-top:18px">Keep this page open with your screen on.</p>
         <button class="link" id="leave">Leave room</button>
       </div>`;
+    drawMotionBox();
     document.getElementById('leave').onclick = () => {
       if (!confirm('Leave this game?')) return;
       conn.send({ t: 'leave' });
@@ -216,14 +221,42 @@
     const T = TYPES[r.type];
     app.innerHTML = `
       <div class="screen center">
-        <div class="round-no">Round ${r.number} of ${r.total}</div>
+        <div class="round-no">${XG.roundLabel(r)}</div>
         ${r.multiplier > 1 ? '<div class="double">🔥 Final round, double points!</div>' : ''}
         <div class="type-icon ${s.racer ? 'flip' : ''}">${s.racer || T.icon}</div>
         <h1>${T.title}</h1>
         ${r.era ? `<div class="era-badge big">${esc(r.era.icon)} ${esc(r.era.label)}</div><p class="era-who">${esc(r.era.who)}</p>` : r.memory ? `<div class="era-badge big">${esc(r.memory.icon)} ${esc(r.memory.label)}</div><p class="muted">${r.memory.rules}</p>` : `<p class="muted">${T.rules}</p>${T.example || ''}`}
+        <div id="motionBox" data-type="${XG.MOTION.includes(r.type) ? r.type : ''}" data-rid="${esc(r.id)}"></div>
         <div class="cd-big js-cd"></div>
       </div>`;
     XG.setDeadline(s.msLeft);
+    if (XG.MOTION.includes(r.type)) drawMotionBox();
+  }
+
+  /* ---------------------------------------------------- motion sensors --- */
+
+  const sitting = {}; // roundId -> true: chose to tap instead of spinning
+  function askMotion() { return M.live.ask().then(drawMotionBox, () => {}); }
+  M.live.onReady = () => drawMotionBox();
+
+  // On the lobby and motion-game intro screens: a button to turn the sensors on, if they aren't.
+  function drawMotionBox() {
+    const box = document.getElementById('motionBox');
+    if (!box) return;
+    const type = box.dataset.type;
+    const rid = box.dataset.rid;
+    if (M.live.ok) {
+      if (type !== 'spin') { box.innerHTML = type ? '' : '<p class="motion-ok">📳 Motion games: ready!</p>'; return; }
+      box.innerHTML = `<button class="btn big sit ${sitting[rid] ? 'on' : ''}">🪑 ${sitting[rid] ? 'OK! Sit and tap' : "I'll sit and tap"}</button>`;
+      box.firstChild.onclick = () => { sitting[rid] = !sitting[rid]; drawMotionBox(); };
+      return;
+    }
+    if (typeof (window.DeviceMotionEvent || {}).requestPermission === 'function' && M.live.answer !== 'denied') {
+      box.innerHTML = '<button class="btn primary big">📳 Turn on motion games</button><p class="muted small">Then tap <b>Allow</b></p>';
+      box.firstChild.onclick = askMotion;
+      return;
+    }
+    box.innerHTML = `<p class="muted small">${type ? 'Your phone will play this one by touch.' : 'Motion is off on this phone, so you’ll play the motion games by touch.'}</p>`;
   }
 
   /* -------------------------------------------------------- math/trivia --- */
@@ -420,6 +453,172 @@
     cleanup = () => { clearInterval(sender); pad.removeEventListener('pointerdown', onTap); };
   }
 
+  /* ------------------------------------------------------ motion games --- */
+
+  function drawMotion(s) {
+    const r = s.round;
+    const taps = !M.live.ok || sitting[r.id];
+    const T = TYPES[r.type];
+    const elapsed0 = Math.max(0, r.limitMs - s.msLeft);
+    const t0 = performance.now() - elapsed0;
+    const elapsed = () => performance.now() - t0;
+    app.innerHTML = `
+      <div class="react race move ${r.type}" id="pad">
+        <div class="race-top"><span class="js-cd"></span></div>
+        <div class="react-msg"><div id="mvArt"></div><div class="big" id="mvMsg"></div><div id="mvSub"></div></div>
+        ${r.goal ? '<div class="race-bar"><i id="raceFill"></i><b>🏁</b></div>' : ''}
+      </div>`;
+    XG.setDeadline(s.msLeft, r.limitMs);
+    const pad = document.getElementById('pad');
+    const art = document.getElementById('mvArt');
+    const say = (msg, sub) => {
+      const [m, u] = [document.getElementById('mvMsg'), document.getElementById('mvSub')];
+      if (m.textContent !== msg) m.textContent = msg;
+      if (sub != null && u.textContent !== sub) u.textContent = sub;
+    };
+    const stops = [];
+    cleanup = () => stops.forEach((f) => f());
+    const on = (el, type, fn, o) => { el.addEventListener(type, fn, o); stops.push(() => el.removeEventListener(type, fn, o)); };
+    const every = (ms, fn) => { const t = setInterval(fn, ms); stops.push(() => clearInterval(t)); };
+    for (const t of ['touchstart', 'touchmove', 'touchend']) on(pad, t, (e) => e.preventDefault(), { passive: false });
+    // Jingle Bells and Spin Around: count up to the goal.
+    function goalGame() {
+      let n = Math.max(myTaps[r.id] || 0, s.steps || 0);
+      let done = !!(localAnswers[r.id] || s.answered);
+      let sent = n;
+      const spin = r.type === 'spin';
+      art.innerHTML = `<div class="mv-icon">${taps ? '👆' : T.icon}</div>`;
+      const icon = art.firstChild;
+      const show = () => {
+        document.getElementById('raceFill').style.width = `${Math.min(100, (n / r.goal) * 100)}%`;
+        if (done) { pad.classList.add('finished'); say('Finished! 🏁', localAnswers[r.id] ? `in ${(localAnswers[r.id].ms / 1000).toFixed(1)}s` : ''); return; }
+        if (spin) {
+          icon.style.transform = `rotate(${n}deg)`;
+          say(taps ? 'TAP TAP TAP!' : 'Turn around!', `${Math.min(3, Math.floor(n / 360))} of 3 turns`);
+        } else {
+          icon.style.transform = `rotate(${n % 2 ? 22 : -22}deg)`;
+          say(taps ? 'TAP TAP TAP!' : 'SHAKE IT!', `${Math.min(n, r.goal)} of ${r.goal}`);
+        }
+      };
+      const reach = (to) => {
+        if (done || to <= n) return;
+        n = myTaps[r.id] = to;
+        if (n >= r.goal) {
+          done = true;
+          const ms = Math.max(1, Math.round(elapsed()));
+          localAnswers[r.id] = { ms };
+          sendAnswer({ t: 'answer', roundId: r.id, ms });
+        }
+        show();
+      };
+      const from = n;
+      if (taps) on(pad, 'pointerdown', (e) => { e.preventDefault(); reach(n + (spin ? r.goal / 40 : 1)); });
+      else { const d = spin ? M.spin() : M.shake(); stops.push(M.live.listen((x) => reach(from + d(x)))); }
+      every(150, () => { if (n !== sent) { sent = n; conn.send({ t: 'steps', roundId: r.id, n }); } });
+      show();
+    }
+
+    // Steady Waiter and Freeze share this ending.
+    let over = !!(localAnswers[r.id] || s.answered);
+    let live = r.type === 'steady' ? 0 : 100;
+    function finish(v, ms = r.limitMs) {
+      if (over) return;
+      over = true;
+      localAnswers[r.id] = { ms, v };
+      sendAnswer({ t: 'answer', roundId: r.id, ms: Math.round(ms), v });
+      showOver();
+    }
+    function showOver() {
+      const a = localAnswers[r.id];
+      art.innerHTML = '';
+      if (r.type === 'steady' && a && a.ms < r.limitMs) { pad.classList.add('out'); art.innerHTML = '<div class="mv-icon">💥</div>'; say('Crash!', `You lasted ${(a.ms / 1000).toFixed(1)}s`); return; }
+      pad.classList.add('finished');
+      art.innerHTML = `<div class="mv-icon">${T.icon}</div>`;
+      say(r.type === 'steady' ? 'You did it!' : 'You can move!', a && r.type === 'freeze' ? `${a.v}% statue` : '');
+    }
+    const report = () => { if (!over) conn.send({ t: 'live', roundId: r.id, v: Math.round(live) }); };
+    const settling = () => elapsed() < r.settleMs;
+    const part = () => (elapsed() - r.settleMs) / (r.limitMs - r.settleMs);
+
+    function sensorGame() {
+      if (over) return showOver();
+      const steady = r.type === 'steady';
+      art.innerHTML = steady ? '<div class="level"><u></u><i>🍽️</i></div>' : '<div class="mv-icon">🗿</div>';
+      const zone = art.querySelector('u');
+      const plate = art.querySelector('i');
+      const tilt = M.tilt();
+      let still = null;
+      let sum = 0;
+      let count = 0;
+      stops.push(M.live.listen((x) => {
+        if (over) return;
+        if (steady) {
+          const deg = tilt(x);
+          const allowed = settling() ? M.TUNE.tiltStart : M.allowedTilt(part());
+          live = deg;
+          // The plate slides downhill. (Phones disagree on which way gravity points; z tells us which kind this is.)
+          const side = Math.hypot(x.g[0], x.g[1]) || 1;
+          const flip = x.g[2] > 0 ? -1 : 1;
+          const px = Math.min(1, deg / 45) * 42;
+          plate.style.transform = `translate(${(flip * x.g[0] / side) * px}vw, ${(-flip * x.g[1] / side) * px}vw)`;
+          zone.style.width = zone.style.height = `${(allowed / 45) * 84 + 14}vw`;
+          pad.classList.toggle('risky', deg > allowed * 0.75);
+          if (settling()) return say('Get it flat!', 'Phone on your open hand');
+          sum += deg; count++;
+          say('Keep it level!', 'The circle is shrinking…');
+          if (deg > allowed) finish(Math.round((sum / count) * 10) / 10, elapsed());
+        } else {
+          if (settling()) return say('Hold it up!', 'Like you’re taking a photo');
+          still = still || M.still();
+          const st = still(x);
+          live = st.value;
+          pad.classList.toggle('risky', !st.up);
+          say(st.up ? 'Don’t move!' : 'Hold it up!', `${Math.round(st.value)}% statue`);
+        }
+      }));
+      every(200, () => {
+        report();
+        if (elapsed() >= r.limitMs - 50) finish(steady ? Math.round((sum / Math.max(1, count)) * 10) / 10 : live);
+      });
+    }
+
+    // No motion sensor: keep a finger on the picture as it drifts around, faster and faster.
+    function followGame() {
+      if (over) return showOver();
+      art.innerHTML = `<div class="follow">${r.type === 'steady' ? '🍽️' : '⛄'}</div>`;
+      const dot = art.firstChild;
+      const steady = r.type === 'steady';
+      let finger = null;
+      let score = 0; // average distance, in dot widths
+      let count = 0;
+      const move = (e) => { e.preventDefault(); finger = { x: e.clientX, y: e.clientY }; };
+      on(pad, 'pointerdown', move);
+      on(pad, 'pointermove', move);
+      for (const t of ['pointerup', 'pointercancel']) on(pad, t, () => { finger = null; });
+      say('', 'Keep your finger on it!');
+      const value = () => (steady ? Math.min(45, Math.round(score * 300) / 10) : Math.round(1000 * Math.exp(-score)) / 10);
+      every(33, () => {
+        if (over) return;
+        const sec = elapsed() / 1000;
+        const go = settling() ? 0 : sec - r.settleMs / 1000;
+        const a = go * 0.9 + go * go * 0.035;
+        const x = innerWidth * (0.5 + 0.3 * Math.sin(a));
+        const y = innerHeight * (0.55 + 0.2 * Math.sin(a * 1.4));
+        dot.style.left = `${x}px`; dot.style.top = `${y}px`;
+        if (settling()) return;
+        const off = finger ? Math.min(2, Math.hypot(finger.x - x, finger.y - y) / 130) : 2;
+        score += (off - score) / ++count;
+        live = steady ? Math.min(45, off * 30) : value();
+        pad.classList.toggle('risky', off > 0.7);
+        if (steady && off > 1) finish(value(), elapsed());
+        else if (elapsed() >= r.limitMs - 50) finish(value());
+      });
+      every(200, report);
+    }
+
+    if (r.goal) goalGame(); else if (taps) followGame(); else sensorGame();
+  }
+
   /* ----------------------------------------------------------- results --- */
 
   function drawResults(s) {
@@ -435,12 +634,12 @@
       if (res.falseStart) { emoji = '💥'; headline = 'False start!'; }
       else if (res.missed) { emoji = '😴'; headline = 'No tap'; }
       else { emoji = '⚡'; headline = `${res.ms} ms`; }
-    } else if (r.type === 'race') {
-      if (res.missed) { emoji = '😴'; headline = 'No taps'; }
+    } else if (r.type === 'race' || XG.MOTION.includes(r.type)) {
+      if (res.missed) { emoji = '😴'; headline = r.type === 'race' ? 'No taps' : 'You sat this one out'; }
       else {
-        emoji = ['🥇', '🥈', '🥉'][res.place - 1] || `<span class="flip">${res.racer}</span>`;
-        headline = ['1st place!', '2nd place!', '3rd place!'][res.place - 1] || `#${res.place} in the race`;
-        detail = res.ms != null ? `Finished in ${(res.ms / 1000).toFixed(1)}s` : `${res.steps} taps. So close!`;
+        emoji = ['🥇', '🥈', '🥉'][res.place - 1] || (res.racer ? `<span class="flip">${res.racer}</span>` : TYPES[r.type].icon);
+        headline = ['1st place!', '2nd place!', '3rd place!'][res.place - 1] || `#${res.place} this round`;
+        detail = r.type !== 'race' ? XG.moveResult(r.type, res) : res.ms != null ? `Finished in ${(res.ms / 1000).toFixed(1)}s` : `${res.steps} taps. So close!`;
       }
     } else {
       const answer = r.type === 'memory' ? XG.tileRow(r.options[r.correct], 'answer-tiles') : r.type === 'puzzle' ? XG.piece(r.options[r.correct]) : `<b>${esc(r.options[r.correct])}</b>`;

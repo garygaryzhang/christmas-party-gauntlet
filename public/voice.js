@@ -26,7 +26,26 @@
     go: 'Go!',
     memorize: 'Remember this row!',
     recall: 'Which row was it?',
+    shake: 'Shake, shake, shake!',
+    spin: 'Round and round we go!',
+    steady: 'Hold it steady!',
+    freeze: 'Freeze!',
   };
+  // Told during Freeze, to make people laugh. Each is [question, punch line], recorded as one line.
+  const JOKES = [
+    ['What do you call a snowman with a six-pack?', 'An abdominal snowman!'],
+    ['What do elves learn at school?', 'The elf-abet!'],
+    ['Why did the turkey join the band?', 'Because it had the drumsticks!'],
+    ['What do you get if you cross a snowman with a vampire?', 'Frostbite!'],
+    ['Why is Santa so good at karate?', 'Because he has a black belt!'],
+    ['What do snowmen eat for breakfast?', 'Snowflakes!'],
+    ['What do you call an elf who sings?', 'A wrapper!'],
+    ['Why was the snowman looking through the carrots?', 'He was picking his nose!'],
+    ['What do reindeer hang on their Christmas trees?', 'Horn-aments!'],
+    ['What do you call a broke Santa?', 'Saint Nickel-less!'],
+    ['What goes, oh, oh, oh?', 'Santa walking backwards!'],
+    ['How does a sheep say Merry Christmas?', 'Fleece Navidad!'],
+  ];
   // Announcements. A name goes after the winner lines; it's recorded separately (tools/names.txt).
   const PARTY = {
     winner: ['This round goes to…', 'And the winner is…', 'Gold star for…', 'Too good for the rest of us…', 'Make some noise for…', 'Santa is impressed with…'],
@@ -113,11 +132,11 @@
     Object.keys(WORDS).forEach((w) => keys.add('w:' + w));
     for (let i = 0; i <= MAX_NUMBER; i++) keys.add('n:' + i);
     Object.keys(COUNT_WORDS).forEach((e) => keys.add(`q:How many ${e}?`));
-    ['What color are the letters?', 'Which piece is missing?', ...Object.values(LINES), ...Object.values(PARTY).flat(), ...ROASTS].forEach((q) => keys.add('q:' + q));
+    ['What color are the letters?', 'Which piece is missing?', ...Object.values(LINES), ...Object.values(PARTY).flat(), ...ROASTS, ...JOKES.map((j) => j.join(' '))].forEach((q) => keys.add('q:' + q));
     Object.values(CHARACTERS).forEach((c) => keys.add('c:' + c));
     questionTexts.forEach((q) => keys.add('q:' + q));
     return [...keys];
   }
 
-  return { plan, introKey, PARTY, ROASTS, CHARACTERS, cleanName, whoKeys, speakText, allKeys, LINES, COUNT_WORDS, MAX_NUMBER };
+  return { plan, introKey, PARTY, JOKES, ROASTS, CHARACTERS, cleanName, whoKeys, speakText, allKeys, LINES, COUNT_WORDS, MAX_NUMBER };
 });

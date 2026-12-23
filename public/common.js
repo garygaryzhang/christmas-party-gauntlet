@@ -239,5 +239,17 @@ window.XG = (() => {
   }
   setInterval(tick, 100);
 
-  return { esc, fmt, MARKERS, TYPES, tileRow, piece, promptVisual, hostPeerId, peerOptions, netBanner, playerLink, setDeadline, onSecond: (fn) => secListeners.push(fn) };
+  // How someone did in a "move your phone" round (or the race), in words.
+  const secs = (ms) => `${(ms / 1000).toFixed(1)} s`;
+  function moveResult(type, x) {
+    if (x.missed) return type === 'race' ? '😴 no taps' : '😴 didn’t play';
+    if (type === 'steady') return x.full ? '🏅 all the way' : secs(x.ms);
+    if (type === 'freeze') return `${x.v}% statue`;
+    if (x.ms != null) return secs(x.ms);
+    return type === 'spin' ? `${(x.steps / 360).toFixed(1)} turns` : `${x.steps} ${type === 'shake' ? 'shakes' : 'taps'}`;
+  }
+  const MOTION = ['steady', 'shake', 'freeze', 'spin'];
+  const roundLabel = (r) => (r.practice ? 'Practice' : `Round ${r.number} of ${r.total}`);
+
+  return { esc, fmt, moveResult, MOTION, roundLabel, MARKERS, TYPES, tileRow, piece, promptVisual, hostPeerId, peerOptions, netBanner, playerLink, setDeadline, onSecond: (fn) => secListeners.push(fn) };
 })();

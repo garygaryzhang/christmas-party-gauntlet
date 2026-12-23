@@ -21,6 +21,7 @@
     room = new Room({
       rounds: Number(localStorage.getItem('xg.rounds')) || undefined, // the engine falls back to its default (12)
       pace: localStorage.getItem('xg.pace') || undefined, // the engine falls back to its default (relaxed)
+      motion: localStorage.getItem('xg.motion') || undefined,
       triviaText: localStorage.getItem('xg.trivia') || '',
       onUpdate,
     });
@@ -124,6 +125,7 @@
     if (!c.pid) return;
     if (m.t === 'answer') room.answer(c.pid, m);
     else if (m.t === 'steps') room.steps(c.pid, m); // the track reads the new count on its next frame
+    else if (m.t === 'live') room.liveValue(c.pid, m);
     else if (m.t === 'leave') { conns.delete(c.pid); room.remove(c.pid); c.pid = null; }
   }
 
@@ -158,6 +160,8 @@
   // Host actions call the engine directly.
   const act = {
     start: () => { room.seenTrivia = loadSeen(); room.start(); },
+    practice: (type) => { room.seenTrivia = loadSeen(); room.start(type); },
+    motion: (m) => room.setMotion(m),
     next: () => room.next(),
     finish: () => room.finish(),
     lobby: () => room.toLobby(),
@@ -460,6 +464,17 @@
     sayQuestion(keys, voiceKind(), text);
   }
 
+  // Two jokes for each Freeze round.
+  let jokes = { id: null, list: [] };
+  function jokesFor(id) {
+    if (jokes.id !== id) {
+      const rest = XG_VOICE.JOKES.filter((j) => !jokes.list.includes(j));
+      const a = rest.splice(Math.floor(Math.random() * rest.length), 1)[0];
+      jokes = { id, list: [a, rest[Math.floor(Math.random() * rest.length)]] };
+    }
+    return jokes.list;
+  }
+
   // Each round's name and rules are read on its intro screen, then the question when it appears.
   function narrate(s) {
     if (s.phase === 'results') return announceRound(s.round);
@@ -473,11 +488,17 @@
       const rules = r.era ? `${r.era.label}. ${r.era.who}` : r.memory ? r.memory.rules : T.rules;
       sayQuestion([...(double ? XG_VOICE.plan(L.double) : []), XG_VOICE.introKey(r)], voiceKind(), `${double ? L.double + ' ' : ''}${T.title}. ${rules}`);
       if (r.type === 'race') prefetch(L.go);
+      else if (r.type === 'freeze') { prefetch(L.freeze); jokesFor(r.id).forEach((j) => prefetch(j.join(' '))); }
+      else if (L[r.type]) prefetch(L[r.type]);
       else if (r.type === 'memory') { prefetch(L.memorize); prefetch(L.recall); }
       else if (room && room.round && room.round.q) prefetch(room.round.q.text);
     } else if (s.phase === 'active' && r.type === 'memory') {
       sayQuestion(s.msLeft - r.limitMs > 300 ? L.memorize : L.recall);
     } else if (s.phase === 'active' && r.type === 'race') sayQuestion(L.go);
+    else if (s.phase === 'active' && r.type === 'freeze') {
+      const [a, b] = jokesFor(r.id).map((j) => j.join(' '));
+      sayQuestion([...line(L.freeze), 2, ...line(a), 1.5, ...line(b)], voiceKind(), `${L.freeze} ${a} ${b}`);
+    } else if (s.phase === 'active' && XG.MOTION.includes(r.type)) sayQuestion(L[r.type]);
     else if (s.phase === 'active' && r.type !== 'reaction') sayQuestion(r.question);
   }
 
@@ -506,6 +527,7 @@
   });
 
   /* Auto-advance: after each round's results, count down and move on by itself. */
+  const MOTION_LABELS = { on: 'All of them', nospin: 'All except Spin Around', off: 'None' };
   const PACE_LABELS = { normal: 'Normal (quick families)', relaxed: 'Relaxed (recommended)', slow: 'Extra relaxed (lots of time)' };
   const AUTO_KEY = 'xg.autoNext2'; // renamed when the default got shorter, so older saved waits don't stick
   const AUTO_CHOICES = [4, 6, 10, 15, 30, 0]; // seconds; 0 = off
@@ -590,7 +612,8 @@
         </section>
         <section class="lobby-games">
           <h2>${Object.keys(TYPES).length} kinds of games</h2>
-          <ul>${Object.values(TYPES).map((T) => `<li><span class="gi">${T.icon}</span><span><b>${T.title}</b><small>${T.tag}</small></span></li>`).join('')}</ul>
+          <ul id="glist">${Object.entries(TYPES).map(([k, T]) => `<li><button data-type="${k}"><span class="gi">${T.icon}</span><span><b>${T.title}</b><small>${T.tag}</small></span></button></li>`).join('')}</ul>
+          <p class="muted small" id="tryHint">👆 Tap a game to practice it</p>
         </section>
           <details class="settings card" id="tdet">
             <summary>⚙️ Options: <span id="optSummary"></span></summary>
@@ -599,6 +622,9 @@
             </label>
             <label class="opt-row">Game speed
               <select id="pace">${s.paces.map((p) => `<option value="${p}" ${p === s.settings.pace ? 'selected' : ''}>${PACE_LABELS[p] || p}</option>`).join('')}</select>
+            </label>
+            <label class="opt-row">Motion games (shake, balance, spin…)
+              <select id="motion">${Object.entries(MOTION_LABELS).map(([k, label]) => `<option value="${k}" ${k === s.settings.motion ? 'selected' : ''}>${label}</option>`).join('')}</select>
             </label>
             <label class="opt-row">Read questions aloud with
               <select id="voiceKind">${Object.entries(VOICE_KINDS).map(([k, label]) => `<option value="${k}" ${k === voiceKind() ? 'selected' : ''}>${label}</option>`).join('')}</select>
@@ -631,6 +657,12 @@
       localStorage.setItem('xg.voiceKind', e.target.value);
       if (!voiceOn) { voiceOn = true; localStorage.setItem('xg.voice', 'on'); syncVoiceBtn(); }
       sayQuestion(SAMPLE, e.target.value); // a sample, so you can hear the voice
+    });
+    document.getElementById('motion').addEventListener('change', (e) => { localStorage.setItem('xg.motion', e.target.value); act.motion(e.target.value); });
+    document.getElementById('glist').addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (b && state.players.length) act.practice(b.dataset.type);
+      else if (b) document.getElementById('tryHint').textContent = '📱 Join with a phone first, then tap a game to practice it';
     });
     document.getElementById('roast').addEventListener('change', (e) => localStorage.setItem(ROAST_KEY, e.target.value));
     document.getElementById('pace').addEventListener('change', (e) => {
@@ -673,7 +705,7 @@
     const T = TYPES[r.type];
     app.innerHTML = `
       <div class="center host-intro">
-        <div class="round-no">Round ${r.number} of ${r.total}</div>
+        <div class="round-no">${XG.roundLabel(r)}</div>
         ${r.multiplier > 1 ? '<div class="double" style="font-size:1.4rem">🔥 FINAL ROUND, DOUBLE POINTS 🔥</div>' : ''}
         <div class="type-icon">${T.icon}</div>
         <h1>${T.title}</h1>
@@ -706,6 +738,15 @@
         </div>`;
       XG.setDeadline(s.msLeft, r.limitMs);
       startTrack(s);
+    } else if (XG.MOTION.includes(r.type)) {
+      app.innerHTML = `
+        <div class="host-q">
+          <div class="status-line"><span>${TYPES[r.type].icon} ${XG.roundLabel(r)}${r.multiplier > 1 ? ' · 🔥 Double points' : ''}</span><span class="race-tap" id="acount"></span><span class="js-cd"></span></div>
+          ${r.type === 'freeze' ? '<div class="clown"><span id="clown"></span><p id="joke"></p></div>' : ''}
+          <div class="moves ${r.type} ${s.players.length > 6 ? 'many' : ''}" id="moves"></div>
+        </div>`;
+      XG.setDeadline(s.msLeft, r.limitMs);
+      startMoves(s);
     } else {
       app.innerHTML = `
         <div class="host-q">
@@ -733,6 +774,69 @@
     }
     setActions('<button class="btn" data-primary>End round ⏭</button>', () => act.next());
     updateActive(s);
+  }
+
+  /* Motion games: everyone's progress, straight from their phones. */
+  function startMoves(s) {
+    const box = document.getElementById('moves');
+    const { id: rid, type, limitMs } = s.round;
+    const t0 = performance.now() - Math.max(0, limitMs - s.msLeft);
+    const goal = type === 'shake' || type === 'spin';
+    const FUNNY = ['🤪', '🕺', '🐔', '🤡', '💃', '🙃', '🐒', '🥸'];
+    let ids = '';
+    const draw = () => {
+      if (!box.isConnected || !room || !room.round || room.round.id !== rid || room.phase !== 'active') return clearInterval(timer);
+      const r = room.round;
+      const players = [...room.players.values()];
+      const nowIds = players.map((p) => p.id).join();
+      if (nowIds !== ids) {
+        ids = nowIds;
+        box.innerHTML = players.map((p, i) => `<div class="mv" style="--c:${LANE_COLORS[i % LANE_COLORS.length]}"><span class="mv-av">${esc(p.avatar)}</span><b>${esc(p.name)}</b>${goal ? '<u><i></i></u>' : ''}<small></small></div>`).join('');
+      }
+      players.forEach((p, i) => {
+        const el = box.children[i];
+        const av = el.querySelector('.mv-av');
+        const a = r.answers.get(p.id);
+        let text = '…';
+        if (goal) {
+          const n = r.steps.get(p.id) || 0;
+          el.querySelector('i').style.width = `${Math.min(100, (n / r.goal) * 100)}%`;
+          if (!a) av.style.transform = type === 'spin' ? `rotate(${n}deg)` : `rotate(${n ? (n % 2 ? 18 : -18) : 0}deg)`;
+          text = a ? `🏁 ${(a.ms / 1000).toFixed(1)}s` : type === 'spin' ? `${(n / 360).toFixed(1)} turns` : `${n}`;
+          el.classList.toggle('done', !!a);
+        } else if (r.live.has(p.id)) {
+          const v = r.live.get(p.id);
+          if (type === 'steady') {
+            const out = a && a.ms < limitMs;
+            el.classList.toggle('out', !!out);
+            el.classList.toggle('done', !!a && !out);
+            av.style.transform = out ? 'rotate(180deg)' : `rotate(${(i % 2 ? 1 : -1) * Math.min(45, v)}deg)`;
+            text = out ? `💥 ${(a.ms / 1000).toFixed(1)}s` : a ? '🏅' : v < 8 ? 'Smooth' : v < 16 ? 'Wobbly…' : 'Whoa!!';
+          } else {
+            text = `${Math.round(v)}%`;
+            av.style.filter = `saturate(${0.2 + v / 125})`;
+            el.style.setProperty('--ice', v / 100);
+          }
+        }
+        const small = el.querySelector('small');
+        if (small.textContent !== text) small.textContent = text;
+      });
+      const count = document.getElementById('acount');
+      const here = players.filter((p) => p.connected);
+      if (goal) count.textContent = `${r.answers.size} / ${here.length} finished`;
+      else if (type === 'steady') count.textContent = `${here.filter((p) => !(r.answers.has(p.id) && r.answers.get(p.id).ms < limitMs)).length} still balancing`;
+      else {
+        const sec = (performance.now() - t0) / 1000;
+        count.textContent = 'Don’t laugh! 🤫';
+        document.getElementById('clown').textContent = FUNNY[Math.floor(sec / 1.6) % FUNNY.length];
+        const [one, two] = jokesFor(rid);
+        const j = document.getElementById('joke');
+        const show = sec < 2.6 ? '🥶 FREEZE! 🥶' : sec < 5 ? one[0] : sec < 9 ? one.join(' ') : sec < 11.5 ? two[0] : two.join(' ');
+        if (j.textContent !== show) j.textContent = show;
+      }
+    };
+    const timer = setInterval(draw, 120);
+    draw();
   }
 
   /* 🏁 The race track, seen from above: an oval, one lap from the line back to the line. Everyone has
@@ -862,6 +966,7 @@
   }
 
   function updateActive(s) {
+    if (XG.MOTION.includes(s.round.type)) return; // startMoves keeps it up to date
     if (s.round.type === 'race') {
       const n = s.players.filter((p) => p.connected).length;
       document.getElementById('acount').textContent = s.round.allIn ? '🏁 Everyone made it!' : `${s.answered.length} / ${n} finished`;
@@ -898,9 +1003,10 @@
   function drawResults(s) {
     const r = s.round;
     let left = '';
-    if (r.type === 'reaction' || r.type === 'race') {
+    const moved = r.type === 'race' || XG.MOTION.includes(r.type);
+    if (r.type === 'reaction' || moved) {
       const rows = r.results.map((x, i) => {
-        const val = r.type === 'race' ? (x.missed ? '😴 no taps' : x.ms != null ? `${(x.ms / 1000).toFixed(1)} s` : `${x.steps} taps`) : x.falseStart ? '💥 false start' : x.missed ? '😴 no tap' : `${x.ms} ms`;
+        const val = moved ? XG.moveResult(r.type, x) : x.falseStart ? '💥 false start' : x.missed ? '😴 no tap' : `${x.ms} ms`;
         const pos = x.falseStart || x.missed ? '' : x.place ? ['🥇', '🥈', '🥉'][x.place - 1] || `#${x.place}` : i < 3 ? ['🥇', '🥈', '🥉'][i] : `#${i + 1}`;
         return `<li class="row" style="animation-delay:${i * 80}ms">
           <span class="pos">${pos}</span><span class="av">${esc(x.avatar)}</span><span class="nm">${esc(x.name)}${x.racer ? ` <span class="flip">${x.racer}</span>` : ''}</span>
@@ -908,7 +1014,7 @@
           <span class="delta ${x.points > 0 ? 'pos-d' : x.points < 0 ? 'neg-d' : 'zero-d'}">${x.points > 0 ? '+' : ''}${fmt(x.points)}</span>
         </li>`;
       }).join('');
-      left = `<h2>${r.type === 'race' ? '🏁 Race results' : '⚡ Reaction times'}</h2><ol class="rlist">${rows}</ol>`;
+      left = `<h2>${r.type === 'race' ? '🏁 Race results' : moved ? `${TYPES[r.type].icon} ${TYPES[r.type].title}` : '⚡ Reaction times'}</h2><ol class="rlist">${rows}</ol>`;
     } else {
       const winners = r.results.filter((x) => x.correct);
       const fastest = winners[0];
@@ -934,14 +1040,14 @@
       <div class="winner-banner ${won.length ? '' : 'none'}">${banner}</div>
       <div class="results">
         <section class="card">${left}</section>
-        <section><h2>🏆 Leaderboard <span class="muted small">after round ${r.number} of ${r.total}</span></h2>${leaderboard(s.players, true)}</section>
+        <section><h2>🏆 Leaderboard <span class="muted small">${r.practice ? 'just practice!' : `after round ${r.number} of ${r.total}`}</span></h2>${leaderboard(s.players, true)}</section>
       </div>`;
     setActions(`
       <button class="btn" id="pauseBtn">⏸ Pause</button>
-      <button class="btn ${last ? 'primary' : 'go'}" data-primary>${last ? 'Final results 🏆' : 'Next round ▶'} <span id="autoCd" class="auto-cd"></span></button>`,
+      <button class="btn ${last ? 'primary' : 'go'}" data-primary>${r.practice ? 'Back to lobby' : last ? 'Final results 🏆' : 'Next round ▶'} <span id="autoCd" class="auto-cd"></span></button>`,
       () => { stopAuto(); act.next(); });
     const pauseBtn = document.getElementById('pauseBtn');
-    const secs = autoNextSec();
+    const secs = r.practice ? 0 : autoNextSec(); // after practice, take your time
     if (!secs) { pauseBtn.remove(); return; }
     autoPaused = false;
     autoLeft = secs;

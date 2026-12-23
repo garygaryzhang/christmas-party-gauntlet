@@ -20,6 +20,13 @@
     puzzleLimitMs: 25000,
     raceTaps: 50,             // taps to reach the finish line…
     raceLimitMs: 20000,       // …or as far as you get in this time (the same at every game speed)
+    // Motion games. The first settleMs of Steady Waiter and Freeze are for getting into position.
+    motionIntroMs: 2000,      // extra on the intro screen, to stand up or get a good grip
+    settleMs: 3000,
+    shakeGoal: 40, shakeLimitMs: 20000,
+    spinGoal: 1080, spinLimitMs: 30000, // degrees: 3 turns
+    steadyLimitMs: 25000,
+    freezeLimitMs: 18000,
     memorizeMs: 7000,         // how long the row stays up (the same at every game speed)
     reactionMinDelay: 2000,   // random wait before a phone turns green…
     reactionMaxDelay: 5000,   // …chosen separately for every player
@@ -30,7 +37,13 @@
     minHumanMs: 100,          // faster than this is anticipation: counts as a false start
     maxPlayers: 30,
   };
-  const ROUND_TYPES = ['reaction', 'math', 'trivia', 'timemachine', 'places', 'memory', 'stroop', 'count', 'puzzle', 'race'];
+  const ROUND_TYPES = ['reaction', 'math', 'trivia', 'timemachine', 'places', 'memory', 'stroop', 'count', 'puzzle', 'race', 'steady', 'shake', 'freeze', 'spin'];
+  const MOTION_TYPES = ['steady', 'shake', 'freeze', 'spin'];
+  const QUIZ_TYPES = ROUND_TYPES.filter((t) => t !== 'reaction' && t !== 'race' && !MOTION_TYPES.includes(t));
+  const MOTION_CHOICES = ['on', 'nospin', 'off'];
+  // Rounds where you count up to a goal, first one there wins. The others in MOTION_TYPES last until time's up.
+  const GOALS = { race: 'raceTaps', shake: 'shakeGoal', spin: 'spinGoal' };
+  const isPhysical = (t) => t === 'race' || MOTION_TYPES.includes(t);
   const ROUND_CHOICES = [10, 15, 20, 30];
   // Game speed: multiplies every answer time limit.
   const PACES = { normal: 1, relaxed: 1.5, slow: 2 };
@@ -174,19 +187,35 @@
     };
   }
 
-  // Each block of 10 rounds has every game type once, in a shuffled order. A reaction round always
-  // opens the game, and the same type never comes twice in a row.
-  const BLOCK = ROUND_TYPES;
-  function makeSchedule(n) {
+  // Each block of 10 rounds: the reaction round, the race, 2 motion games and 6 quiz games. The motion and
+  // quiz games take turns, so nothing repeats until everything has had its go. (Without motion games, all 10
+  // others.) A reaction round always opens the game, and rounds where you move are never back to back.
+  function makeSchedule(n, motion = 'on', familyTrivia = false) {
+    const motions = motion === 'off' ? [] : MOTION_TYPES.filter((t) => t !== 'spin' || motion === 'on');
+    const turn = (list) => {
+      let queue = [];
+      return (k, first) => {
+        const out = [];
+        if (first) { queue = shuffle(list).filter((t) => t !== first); out.push(first); }
+        while (out.length < k) {
+          if (!queue.length) queue = shuffle(list);
+          const i = queue.findIndex((t) => !out.includes(t));
+          if (i < 0) queue.push(...shuffle(list)); else out.push(...queue.splice(i, 1));
+        }
+        return out;
+      };
+    };
+    const nextMotion = turn(motions);
+    const nextQuiz = turn(QUIZ_TYPES);
     const out = [];
     while (out.length < n) {
+      const moves = motions.length ? 2 : 0;
+      const types = ['reaction', 'race', ...nextMotion(moves), ...nextQuiz(8 - moves, !out.length && familyTrivia ? 'trivia' : null)];
       let block;
-      for (;;) {
-        block = shuffle(BLOCK);
+      do {
+        block = shuffle(types);
         if (out.length === 0) block = ['reaction', ...block.filter((t) => t !== 'reaction')];
-        const all = [...out, ...block];
-        if (all.every((t, i) => i === 0 || t !== all[i - 1])) break;
-      }
+      } while ([...out.slice(-1), ...block].some((t, i, all) => i > 0 && (t === all[i - 1] || (isPhysical(t) && isPhysical(all[i - 1])))));
       out.push(...block);
     }
     return out.slice(0, n);
@@ -315,7 +344,8 @@
       this.code = o.code || makeCode();
       this.onUpdate = o.onUpdate || (() => {});
       this.players = new Map();
-      this.settings = { rounds: ROUND_CHOICES.includes(Number(o.rounds)) ? Number(o.rounds) : 10, pace: o.pace in PACES ? o.pace : DEFAULT_PACE };
+      this.settings = { rounds: ROUND_CHOICES.includes(Number(o.rounds)) ? Number(o.rounds) : 10, pace: o.pace in PACES ? o.pace : DEFAULT_PACE, motion: MOTION_CHOICES.includes(o.motion) ? o.motion : 'on' };
+      this.practice = false;
       this.customTrivia = parseCustomTrivia(o.triviaText);
       this.phase = 'lobby';
       this.phaseEndsAt = null;
@@ -333,11 +363,11 @@
       const r = this.round;
       return {
         code: this.code, settings: this.settings, customTrivia: this.customTrivia,
-        phase: this.phase, schedule: this.schedule, roundIndex: this.roundIndex,
+        phase: this.phase, practice: this.practice, schedule: this.schedule, roundIndex: this.roundIndex,
         triviaQueue: this.triviaQueue.slice(0, 40), prevRanks: this.prevRanks,
         eraOrder: this.eraOrder, eraQueues: this.eraQueues, placeOrder: this.placeOrder, placeQueues: this.placeQueues, memoryOrder: this.memoryOrder,
         players: [...this.players.values()].map(({ id, name, avatar, score, lastPoints, joinedAt }) => ({ id, name, avatar, score, lastPoints, joinedAt })),
-        round: r && { ...r, answers: [...r.answers], delays: [...r.delays], steps: r.steps && [...r.steps], ending: false },
+        round: r && { ...r, answers: [...r.answers], delays: [...r.delays], steps: r.steps && [...r.steps], live: r.live && [...r.live], ending: false },
       };
     }
 
@@ -345,12 +375,12 @@
       if ((data.schedule || []).some((t) => !ROUND_TYPES.includes(t))) throw new Error('saved by an older version of the game');
       const room = new Room({ code: data.code, onUpdate });
       Object.assign(room, {
-        settings: data.settings, customTrivia: data.customTrivia || [], phase: data.phase,
+        settings: { motion: 'on', ...data.settings }, practice: !!data.practice, customTrivia: data.customTrivia || [], phase: data.phase,
         schedule: data.schedule || [], roundIndex: data.roundIndex, triviaQueue: data.triviaQueue || [],
         prevRanks: data.prevRanks || null, eraOrder: data.eraOrder, eraQueues: data.eraQueues, placeOrder: data.placeOrder, placeQueues: data.placeQueues || {}, memoryOrder: data.memoryOrder,
       });
       for (const p of data.players || []) room.players.set(p.id, { ...p, connected: false });
-      if (data.round) room.round = { ...data.round, answers: new Map(data.round.answers), delays: new Map(data.round.delays), steps: data.round.steps && new Map(data.round.steps) };
+      if (data.round) room.round = { ...data.round, answers: new Map(data.round.answers), delays: new Map(data.round.delays), steps: data.round.steps && new Map(data.round.steps), live: data.round.live && new Map(data.round.live) };
       // A round that was running when the page closed: restart the splash, or score what came in.
       if (room.phase === 'intro') room._setPhase('intro', room._introMs(), () => room._beginActive(), true);
       else if (room.phase === 'active') { room.phase = 'active'; room._endRound(true); }
@@ -406,15 +436,21 @@
 
     _paceFactor() { return PACES[this.settings.pace] || PACES[DEFAULT_PACE]; }
     // The last round also announces double points, so it gets a little longer.
-    _introMs() { return CONFIG.introMs + (this.round && this.round.multiplier > 1 ? CONFIG.finalIntroMs : 0); }
+    _introMs() {
+      const r = this.round;
+      return CONFIG.introMs + (r && r.multiplier > 1 ? CONFIG.finalIntroMs : 0) + (r && MOTION_TYPES.includes(r.type) ? CONFIG.motionIntroMs : 0);
+    }
+    setMotion(m) { if (this.phase === 'lobby' && MOTION_CHOICES.includes(m)) { this.settings.motion = m; this._changed(); } }
     setPace(p) { if (this.phase === 'lobby' && p in PACES) { this.settings.pace = p; this._changed(); } }
     setRounds(n) { if (this.phase === 'lobby' && ROUND_CHOICES.includes(Number(n))) { this.settings.rounds = Number(n); this._changed(); } }
     setTrivia(text) { this.customTrivia = parseCustomTrivia(text); this._changed(); }
 
-    start() {
+    // only: a round type, to practice just that one game and come back to the lobby.
+    start(only) {
       if (!(this.phase === 'lobby' || this.phase === 'final') || this.players.size === 0) return;
       const n = this.settings.rounds;
-      this.schedule = makeSchedule(n);
+      this.practice = ROUND_TYPES.includes(only);
+      this.schedule = this.practice ? [only] : makeSchedule(n, this.settings.motion, this.customTrivia.length > 0);
       // Family questions first (they're the best part), then the built-in bank.
       // Questions this iPad hasn't asked before come before ones it has.
       const seen = new Set(this.seenTrivia || []);
@@ -441,9 +477,13 @@
       else if (this.phase === 'active') this._endRound();
     }
 
-    finish() { if (this.phase !== 'lobby') { this.round = null; this._setPhase('final', 0); } }
+    finish() {
+      if (this.practice) return this.toLobby();
+      if (this.phase !== 'lobby') { this.round = null; this._setPhase('final', 0); }
+    }
 
     toLobby() {
+      this.practice = false;
       this.round = null;
       this.roundIndex = -1;
       this.prevRanks = null;
@@ -464,11 +504,17 @@
         else if (msg.ms == null || !Number.isFinite(ms) || ms <= 0 || ms > CONFIG.reactionWindowMs) ans = { missed: true };
         else if (ms < CONFIG.minHumanMs) ans = { falseStart: true, ms: Math.round(ms) };
         else ans = { ms: Math.round(ms) };
-      } else if (r.type === 'race') { // sent on crossing the finish line
+      } else if (GOALS[r.type]) { // sent on reaching the goal
         const ms = Number(msg.ms);
         if (!Number.isFinite(ms) || ms <= 0) return;
         ans = { ms: Math.min(Math.round(ms), r.limitMs) };
-        r.steps.set(playerId, CONFIG.raceTaps);
+        r.steps.set(playerId, r.goal);
+      } else if (r.live) { // Steady Waiter: how long, and average tilt. Freeze: how still (0 to 100).
+        const ms = Number(msg.ms);
+        const v = Number(msg.v);
+        if (!Number.isFinite(ms) || ms < 0 || !Number.isFinite(v)) return;
+        ans = { ms: Math.min(Math.round(ms), r.limitMs), v: Math.max(0, Math.min(100, v)) };
+        r.live.set(playerId, ans.v);
       } else {
         const choice = Number(msg.choice);
         if (!Number.isInteger(choice) || choice < 0 || choice >= r.q.options.length) return;
@@ -480,15 +526,23 @@
       if (!this._checkAllAnswered()) this._changed();
     }
 
-    // Race progress. Comes in several times a second from every phone, so it doesn't trigger a full
+    // Race (or shake, or spin) progress. Comes in several times a second from every phone, so it doesn't trigger a full
     // update: the big screen just moves the runner. Counts are totals, so a lost message does no harm.
     steps(playerId, msg) {
       const r = this.round;
       const n = Number(msg.n);
-      if (this.phase !== 'active' || !r || r.type !== 'race' || msg.roundId !== r.id || !this.players.has(playerId) || !Number.isInteger(n)) return false;
+      if (this.phase !== 'active' || !r || !r.steps || msg.roundId !== r.id || !this.players.has(playerId) || !Number.isInteger(n)) return false;
       if (n <= (r.steps.get(playerId) || 0)) return false;
-      r.steps.set(playerId, Math.min(n, CONFIG.raceTaps));
+      r.steps.set(playerId, Math.min(n, r.goal));
       return true;
+    }
+
+    // Steady Waiter's tilt right now, or how still you've been so far in Freeze. Also just for the big screen.
+    liveValue(playerId, msg) {
+      const r = this.round;
+      const v = Number(msg.v);
+      if (this.phase !== 'active' || !r || !r.live || msg.roundId !== r.id || !this.players.has(playerId) || r.answers.has(playerId) || !Number.isFinite(v)) return;
+      r.live.set(playerId, Math.max(0, Math.min(100, v)));
     }
 
     /* ---- round flow ---- */
@@ -553,12 +607,20 @@
         round.limitMs = CONFIG.puzzleLimitMs;
       } else if (type === 'race') {
         round.limitMs = CONFIG.raceLimitMs;
+        round.goal = CONFIG.raceTaps;
         round.steps = new Map(); // playerId -> taps so far
         round.racers = shuffle(RACERS);
+      } else if (type === 'shake' || type === 'spin') {
+        round.limitMs = CONFIG[type + 'LimitMs'];
+        round.goal = CONFIG[type + 'Goal'];
+        round.steps = new Map(); // playerId -> shakes, or degrees turned
+      } else if (type === 'steady' || type === 'freeze') {
+        round.limitMs = CONFIG[type + 'LimitMs'];
+        round.live = new Map(); // playerId -> see liveValue()
       }
       this.round = round;
       const m = this._paceFactor();
-      if (type !== 'race') round.limitMs = Math.round(round.limitMs * m);
+      if (!isPhysical(type)) round.limitMs = Math.round(round.limitMs * m);
       this._setPhase('intro', this._introMs(), () => this._beginActive());
     }
 
@@ -618,14 +680,28 @@
         }
         const order = (x) => (x.falseStart ? 1e9 : x.missed ? 2e9 : x.ms);
         results.sort((x, y) => order(x) - order(y));
-      } else if (r.type === 'race') {
+      } else if (r.steps) {
         // Finishers by time, then everyone else by how far they got. A tie shares the place.
         for (const p of this.players.values()) {
           const a = r.answers.get(p.id);
           const steps = r.steps.get(p.id) || 0;
-          results.push({ id: p.id, name: p.name, avatar: p.avatar, racer: this._racer(p.id), ms: a ? a.ms : null, steps, missed: !steps });
+          results.push({ id: p.id, name: p.name, avatar: p.avatar, racer: r.racers ? this._racer(p.id) : null, ms: a ? a.ms : null, steps, missed: !steps });
         }
         const order = (x) => (x.ms != null ? x.ms : 1e9 - x.steps);
+        results.sort((x, y) => order(x) - order(y));
+        for (const x of results) {
+          x.place = results.findIndex((y) => order(y) === order(x)) + 1;
+          x.points = x.missed ? 0 : (REACTION_POINTS[x.place - 1] ?? 250) * r.multiplier;
+        }
+      } else if (r.live) {
+        // Steady Waiter: longest, then flattest. Freeze: stillest. Without a final message, use the last thing the phone said.
+        const steady = r.type === 'steady';
+        for (const p of this.players.values()) {
+          const heard = r.live.has(p.id) && (p.connected || r.answers.has(p.id)); // a locked phone hasn't won
+          const a = r.answers.get(p.id) || { ms: r.limitMs, v: heard ? r.live.get(p.id) : 0 };
+          results.push({ id: p.id, name: p.name, avatar: p.avatar, ms: a.ms, v: a.v, full: heard && a.ms >= r.limitMs, missed: !heard });
+        }
+        const order = (x) => (x.missed ? 1e12 : steady ? -x.ms * 1000 + x.v : -x.v);
         results.sort((x, y) => order(x) - order(y));
         for (const x of results) {
           x.place = results.findIndex((y) => order(y) === order(x)) + 1;
@@ -679,6 +755,7 @@
       const r = this.round;
       if (!r) return null;
       const o = { id: r.id, type: r.type, multiplier: r.multiplier, number: this.roundIndex + 1, total: this.schedule.length };
+      if (this.practice) o.practice = true;
       if (r.q && r.q.memory) o.memory = r.q.memory; // which kind of memory game, for the intro screen
       if (r.q && r.q.era) o.era = r.q.era; // the era (Time Machine) or place (Home Towns), shown on the intro screen too: "this one's for the grandparents!"
       if (r.q && this.phase !== 'intro') {
@@ -690,9 +767,10 @@
         if (r.q.kind === 'memory') { o.pattern = r.q.pattern; o.memorizeMs = r.q.memorizeMs; }
         if (r.q.display) o.display = r.q.display;
       }
-      if (r.type === 'race') {
+      if (isPhysical(r.type)) {
         o.limitMs = r.limitMs;
-        o.goal = CONFIG.raceTaps;
+        o.goal = r.goal;
+        if (r.live) o.settleMs = CONFIG.settleMs;
         if (this.phase === 'active' && r.ending) o.allIn = true;
       }
       if (this.phase === 'results') {
@@ -728,7 +806,7 @@
         v.answered = !!a;
         if (a && a.choice != null) v.choice = a.choice;
         if (r.type === 'reaction') { v.delay = this._delay(playerId); v.windowMs = CONFIG.reactionWindowMs; }
-        if (r.type === 'race') v.steps = r.steps.get(playerId) || 0;
+        if (r.steps) v.steps = r.steps.get(playerId) || 0;
       }
       if (r && r.type === 'race' && this.players.has(playerId)) v.racer = this._racer(playerId);
       if (r && this.phase === 'results') v.myResult = (r.results || []).find((x) => x.id === playerId) || null;
@@ -737,5 +815,5 @@
     }
   }
 
-  return { Room, CONFIG, PACES, ROUND_TYPES, BLOCK, ERAS, PLACES, ROUND_CHOICES, AVATARS, parseCustomTrivia, makeCode, makeMath, makeMemory, MEMORY_KINDS, makeStroop, makeCount, makePuzzle, makeSchedule };
+  return { Room, CONFIG, PACES, ROUND_TYPES, ERAS, PLACES, ROUND_CHOICES, AVATARS, parseCustomTrivia, makeCode, makeMath, makeMemory, MEMORY_KINDS, MOTION_TYPES, MOTION_CHOICES, makeStroop, makeCount, makePuzzle, makeSchedule };
 });
