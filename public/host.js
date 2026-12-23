@@ -714,7 +714,7 @@
       ? s.players.slice().reverse().map((p) => chip(p, 'kickable')).join('')
       : '<div class="empty">Grab your phones! 📱 Scan the code or type the link.</div>';
     const djSel = document.getElementById('dj');
-    const djHtml = [['', 'Music box (plays by itself)'], ...s.players.map((p) => [p.id, `DJ: ${p.name}`])].map(([id, label]) => `<option value="${esc(id)}">${esc(label)}</option>`).join('');
+    const djHtml = [['', 'Old favorites (plays by itself)'], ...s.players.map((p) => [p.id, `DJ: ${p.name}`])].map(([id, label]) => `<option value="${esc(id)}">${esc(label)}</option>`).join('');
     if (djSel.dataset.html !== djHtml) { djSel.dataset.html = djHtml; djSel.innerHTML = djHtml; }
     if (djSel.value !== (s.djId || '')) djSel.value = s.djId || '';
     const auto = autoNextSec();

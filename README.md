@@ -19,7 +19,7 @@ Every game mixes fifteen kinds of round, from fast thumbs to brain teasers, so e
 | 🛎️ **Jingle Bells** | First to 40 shakes. Tickling the others is encouraged. | Kids |
 | 🗿 **Freeze** | Hold the phone up and stay still while the iPad tells jokes and everyone tries to make you laugh. | Straight faces |
 | 🌀 **Spin Around** | Turn around three times, or sit and tap. Distracting is fine, touching isn't. | The dizzy |
-| 🎵 **Name That Tune** | The iPad plays a music-box tune; pick its name. Or choose a DJ in Options, who plays real hits from their own music app. | Everyone |
+| 🎵 **Name That Tune** | The iPad plays an old favorite; pick its name. Or choose a DJ in Options, who plays real hits from their own music app. | Everyone |
 | 🗺️ **Home Towns** | A question about somewhere the family comes from: Atlanta, Nashville, Pensacola, Mississippi, New York, Los Angeles, China or Scotland. | Locals |
 | 🧠 **Memory Game** | A row of things shows for a few seconds, then vanishes. Pick the row that matches exactly. The wrong rows differ by just one item. Each memory round uses something different: Mahjong tiles, Christmas things, a shopping list, an animal parade, colored lights, a phone number or playing cards. | Sharp eyes |
 

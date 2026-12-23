@@ -1,5 +1,5 @@
 /* Songs for Name That Tune.
-   TUNES: played by the iPad itself, as a music box (public/tunes/<id>.mp3, made by tools/make_tunes.py). Only songs old
+   TUNES: played by the iPad itself, with recorded instruments (public/tunes/<id>.mp3, made by tools/make_tunes.py). Only songs old
    enough to be free for anyone to use (in the US: published before 1931), so no modern hits here.
    HITS: real songs, for when somebody is the DJ and plays them from their own Spotify / Apple Music / YouTube. */
 (function (root, factory) {
@@ -17,7 +17,7 @@
       ['susanna', 'Oh! Susanna'], ['saints', 'When the Saints Go Marching In'], ['grace', 'Amazing Grace'], ['macdonald', 'Old MacDonald Had a Farm'], ['london', 'London Bridge Is Falling Down'],
       ['mary', 'Mary Had a Little Lamb'], ['jacques', 'Frère Jacques'], ['anthem', 'The Star-Spangled Banner'], ['ballgame', 'Take Me Out to the Ball Game'], ['weasel', 'Pop Goes the Weasel'],
       ['jasmine', 'Jasmine Flower (Mo Li Hua)']].map(tune('old')),
-    ...[['ode', 'Ode to Joy'], ['elise', 'Für Elise'], ['fifth', 'Beethoven’s Fifth Symphony'], ['bride', 'Here Comes the Bride'], ['cancan', 'The Can-Can'], ['tell', 'The Lone Ranger theme (William Tell)'],
+    ...[['ode', 'Ode to Joy'], ['elise', 'Für Elise'], ['fifth', 'Beethoven’s Fifth Symphony'], ['bride', 'Here Comes the Bride'], ['cancan', 'The Can-Can'],
       ['entertainer', 'The Entertainer'], ['king', 'In the Hall of the Mountain King'], ['kleine', 'Mozart’s “A Little Night Music”']].map(tune('classic')),
   ];
   const HITS = Object.entries({
