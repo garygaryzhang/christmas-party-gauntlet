@@ -38,6 +38,9 @@
         if (!session) return;
         state = m;
         render();
+      } else if (m.t === 'race') { // your place right now, a couple of times a second
+        const el = document.getElementById('racePlace');
+        if (el && el.dataset.rid === m.roundId) el.textContent = ['🥇 1st', '🥈 2nd', '🥉 3rd'][m.place - 1] || `#${Number(m.place)}`;
       } else if (m.t === 'error') {
         joinError = m.message;
         if (m.fatal || !session) { conn.disconnect(); dropSession(); }
@@ -375,7 +378,7 @@
     const t0 = performance.now() - Math.max(0, r.limitMs - s.msLeft); // joined late? the clock was already running
     app.innerHTML = `
       <div class="react race" id="pad">
-        <div class="race-top"><span class="js-cd"></span></div>
+        <div class="race-top"><span class="js-cd"></span><div class="race-place" id="racePlace" data-rid="${esc(r.id)}"></div></div>
         <div class="react-msg"><div class="race-animal" id="animal"><span class="flip">${s.racer}</span></div><div class="big" id="raceMsg">TAP TAP TAP!</div><div id="raceSub">Use two fingers to go faster</div></div>
         <div class="race-bar"><i id="raceFill"></i><span class="flip" id="raceMe">${s.racer}</span><b>🏁</b></div>
       </div>`;

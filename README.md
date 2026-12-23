@@ -3,7 +3,7 @@
 A party game for the whole family. Everyone plays on their own phone, and an iPad (or a TV, or a
 laptop) is the big screen. **No server, no app, no laptop needed:** it's just a web page.
 
-Every game mixes nine kinds of round, from fast thumbs to brain teasers, so every age gets a chance to shine. Every point goes onto one shared leaderboard:
+Every game mixes ten kinds of round, from fast thumbs to brain teasers, so every age gets a chance to shine. Every point goes onto one shared leaderboard:
 
 | Round | What happens | Who usually wins |
 |---|---|---|
@@ -13,8 +13,9 @@ Every game mixes nine kinds of round, from fast thumbs to brain teasers, so ever
 | 🎨 **Color Clash** | A color word like **BLUE** is painted in a different color. Tap the color you *see*, not the word. Harder than it sounds! | Anyone who stays calm |
 | 🔔 **Quick Count** | A scatter of Christmas emoji. "How many 🎅?" Count fast, tap the number. | Sharp eyes |
 | 🧩 **Picture Puzzle** | A picture with one piece missing: a grid of ornaments that follows a pattern, or a quilt that mirrors itself. Pick the piece that fits. | Sharp eyes |
-| 🏁 **Animal Race** | Tap, tap, tap! Everyone rides an animal down the track on the big screen; 50 taps reaches the finish line. | Kids |
+| 🏁 **Animal Race** | Tap, tap, tap! Everyone rides an animal around an oval track on the big screen, with the live order in the middle; 50 taps is one lap. | Kids |
 | ⏳ **Time Machine** | A question from one generation's childhood: 1940s–50s, 60s–70s, 80s, 90s, 2000s or today. The screen announces whose era it is ("this one's for the grandparents!"). | Whoever's era it is |
+| 🗺️ **Home Towns** | A question about somewhere the family comes from: Atlanta, Nashville, Pensacola, Mississippi, New York, Los Angeles or China. | Locals |
 | 🧠 **Memory Game** | A row of things shows for a few seconds, then vanishes. Pick the row that matches exactly. The wrong rows differ by just one item. Each memory round uses something different: Mahjong tiles, Christmas things, a shopping list, an animal parade, colored lights, a phone number or playing cards. | Sharp eyes |
 
 The last round is worth **double points**, so nobody is out of it until the end.
@@ -27,7 +28,7 @@ The last round is worth **double points**, so nobody is out of it until the end.
    - Want it on the TV? Use AirPlay Screen Mirroring from the iPad to an Apple TV or AirPlay TV.
 2. Everyone points their iPhone camera at the QR code, then picks a name and a character.
    (The host can play too, using their own phone.)
-3. Optional: tap **⚙️ Options** to choose 10/15/20/30 rounds (every 10 rounds include each type once plus a second Time Machine, in a shuffled order, starting with a reaction round; 30 rounds visits all six generations), or add family questions, one per line:
+3. Optional: tap **⚙️ Options** to choose 10/15/20/30 rounds (every 10 rounds include each type once, in a shuffled order, starting with a reaction round), or add family questions, one per line:
    ```
    What did Uncle Mike burn in 2019? | The turkey | The pie | His eyebrows | The tree
    Who fell asleep first last Christmas? | Grandpa | Dad | The dog | Mom
@@ -70,6 +71,7 @@ Nothing personal is stored in the repo: family questions live only on the host's
 
 - Built-in trivia: `public/questions.js`
 - Time Machine questions by era: `public/eras.js` (add your own to any era)
+- Home Towns questions by place: `public/places.js`
 - Timings, penalties, scoring: `CONFIG` and `REACTION_POINTS` at the top of `public/engine.js`
 - Scoring: reaction rounds give 1000 / 800 / 650 / 550 … by finishing place. All the other rounds
   give 500 to 1000 for a correct answer, depending on speed.
@@ -93,6 +95,7 @@ public/questions.js built-in Christmas trivia
 public/avatars.js   the characters players can pick
 public/eras.js      Time Machine questions for each generation
 public/rounds.js    each round's name and rules (shown and read aloud)
+public/places.js    Home Towns questions for each place
 public/voice.js     which recorded clips read each question
 public/voice/       the recorded clips (made by tools/make_voice.py: run it again after adding questions)
 public/vendor/      PeerJS (MIT) and qrcode-generator (MIT)

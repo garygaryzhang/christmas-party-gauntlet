@@ -4,9 +4,9 @@
  * directly, so no server is needed. It also loads in Node for the tests.
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./questions.js'), require('./eras.js'), require('./avatars.js'));
-  else root.GameEngine = factory(root.XG_QUESTIONS, root.XG_ERAS, root.XG_AVATARS);
-})(typeof self !== 'undefined' ? self : this, function (TRIVIA_BANK, ERAS, AVATARS) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./questions.js'), require('./eras.js'), require('./places.js'), require('./avatars.js'));
+  else root.GameEngine = factory(root.XG_QUESTIONS, root.XG_ERAS, root.XG_PLACES, root.XG_AVATARS);
+})(typeof self !== 'undefined' ? self : this, function (TRIVIA_BANK, ERAS, PLACES, AVATARS) {
   'use strict';
 
   const CONFIG = {
@@ -30,7 +30,7 @@
     minHumanMs: 100,          // faster than this is anticipation: counts as a false start
     maxPlayers: 30,
   };
-  const ROUND_TYPES = ['reaction', 'math', 'trivia', 'timemachine', 'memory', 'stroop', 'count', 'puzzle', 'race'];
+  const ROUND_TYPES = ['reaction', 'math', 'trivia', 'timemachine', 'places', 'memory', 'stroop', 'count', 'puzzle', 'race'];
   const ROUND_CHOICES = [10, 15, 20, 30];
   // Game speed: multiplies every answer time limit.
   const PACES = { normal: 1, relaxed: 1.5, slow: 2 };
@@ -174,10 +174,9 @@
     };
   }
 
-  // Each block of 10 rounds has every game type once, plus a second Time Machine (so more
-  // generations get their turn), in a shuffled order. A reaction round always opens the game,
-  // and the same type never comes twice in a row.
-  const BLOCK = [...ROUND_TYPES, 'timemachine'];
+  // Each block of 10 rounds has every game type once, in a shuffled order. A reaction round always
+  // opens the game, and the same type never comes twice in a row.
+  const BLOCK = ROUND_TYPES;
   function makeSchedule(n) {
     const out = [];
     while (out.length < n) {
@@ -336,7 +335,7 @@
         code: this.code, settings: this.settings, customTrivia: this.customTrivia,
         phase: this.phase, schedule: this.schedule, roundIndex: this.roundIndex,
         triviaQueue: this.triviaQueue.slice(0, 40), prevRanks: this.prevRanks,
-        eraOrder: this.eraOrder, eraQueues: this.eraQueues, memoryOrder: this.memoryOrder,
+        eraOrder: this.eraOrder, eraQueues: this.eraQueues, placeOrder: this.placeOrder, placeQueues: this.placeQueues, memoryOrder: this.memoryOrder,
         players: [...this.players.values()].map(({ id, name, avatar, score, lastPoints, joinedAt }) => ({ id, name, avatar, score, lastPoints, joinedAt })),
         round: r && { ...r, answers: [...r.answers], delays: [...r.delays], steps: r.steps && [...r.steps], ending: false },
       };
@@ -348,7 +347,7 @@
       Object.assign(room, {
         settings: data.settings, customTrivia: data.customTrivia || [], phase: data.phase,
         schedule: data.schedule || [], roundIndex: data.roundIndex, triviaQueue: data.triviaQueue || [],
-        prevRanks: data.prevRanks || null, eraOrder: data.eraOrder, eraQueues: data.eraQueues, memoryOrder: data.memoryOrder,
+        prevRanks: data.prevRanks || null, eraOrder: data.eraOrder, eraQueues: data.eraQueues, placeOrder: data.placeOrder, placeQueues: data.placeQueues || {}, memoryOrder: data.memoryOrder,
       });
       for (const p of data.players || []) room.players.set(p.id, { ...p, connected: false });
       if (data.round) room.round = { ...data.round, answers: new Map(data.round.answers), delays: new Map(data.round.delays), steps: data.round.steps && new Map(data.round.steps) };
@@ -424,10 +423,13 @@
       // Time Machine: go through the generations in a shuffled order, so each gets its turn.
       this.eraOrder = shuffle(ERAS.map((e) => e.id));
       this.memoryOrder = shuffle(MEMORY_KIND_IDS);
-      this.eraQueues = Object.fromEntries(ERAS.map((e) => {
+      this.placeOrder = shuffle(PLACES.map((p) => p.id));
+      const freshFirst = (themes) => Object.fromEntries(themes.map((e) => {
         const qs = shuffle(e.questions);
         return [e.id, [...qs.filter((q) => !seen.has(q.q)), ...qs.filter((q) => seen.has(q.q))]];
       }));
+      this.eraQueues = freshFirst(ERAS);
+      this.placeQueues = freshFirst(PLACES);
       this.roundIndex = -1;
       this.prevRanks = null;
       for (const p of this.players.values()) { p.score = 0; p.lastPoints = null; }
@@ -525,6 +527,14 @@
         this.eraQueues = this.eraQueues || {};
         if (!this.eraQueues[era.id] || !this.eraQueues[era.id].length) this.eraQueues[era.id] = shuffle(era.questions);
         round.q = { ...triviaRound(this.eraQueues[era.id].shift()), era: { id: era.id, icon: era.icon, label: era.label, who: era.who } };
+        round.limitMs = CONFIG.triviaLimitMs;
+      } else if (type === 'places') {
+        // Like the eras: a different place each time, and its fresh questions first.
+        if (!this.placeOrder || !this.placeOrder.length) this.placeOrder = shuffle(PLACES.map((p) => p.id));
+        const placeId = this.placeOrder.shift();
+        const place = PLACES.find((p) => p.id === placeId) || PLACES[0];
+        if (!this.placeQueues[place.id] || !this.placeQueues[place.id].length) this.placeQueues[place.id] = shuffle(place.questions);
+        round.q = { ...triviaRound(this.placeQueues[place.id].shift()), era: { id: place.id, icon: place.icon, label: place.label, who: place.who } };
         round.limitMs = CONFIG.triviaLimitMs;
       } else if (type === 'memory') {
         // Rows get longer as the game goes on: 4, 4, 5, 5, 6…
@@ -670,7 +680,7 @@
       if (!r) return null;
       const o = { id: r.id, type: r.type, multiplier: r.multiplier, number: this.roundIndex + 1, total: this.schedule.length };
       if (r.q && r.q.memory) o.memory = r.q.memory; // which kind of memory game, for the intro screen
-      if (r.q && r.q.era) o.era = r.q.era; // shown on the intro screen too: "this one's for the grandparents!"
+      if (r.q && r.q.era) o.era = r.q.era; // the era (Time Machine) or place (Home Towns), shown on the intro screen too: "this one's for the grandparents!"
       if (r.q && this.phase !== 'intro') {
         o.question = r.q.text;
         o.options = r.q.options;
@@ -700,7 +710,6 @@
         triviaCount: this.customTrivia.length,
         players: this.standings(),
         round: this._roundPublic(true),
-        lanes: r && r.type === 'race' && this.phase === 'active' ? [...this.players.values()].map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, racer: this._racer(p.id), steps: r.steps.get(p.id) || 0 })) : null,
         answered: r && this.phase === 'active' ? [...r.answers.keys()] : [],
       };
     }
@@ -728,5 +737,5 @@
     }
   }
 
-  return { Room, CONFIG, PACES, ROUND_TYPES, BLOCK, ERAS, ROUND_CHOICES, AVATARS, parseCustomTrivia, makeCode, makeMath, makeMemory, MEMORY_KINDS, makeStroop, makeCount, makePuzzle, makeSchedule };
+  return { Room, CONFIG, PACES, ROUND_TYPES, BLOCK, ERAS, PLACES, ROUND_CHOICES, AVATARS, parseCustomTrivia, makeCode, makeMath, makeMemory, MEMORY_KINDS, makeStroop, makeCount, makePuzzle, makeSchedule };
 });

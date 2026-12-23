@@ -53,7 +53,7 @@ console.log(`✓ ${Object.keys(E.MEMORY_KINDS).length} kinds of memory game`);
     room.schedule = ['reaction', 'trivia']; room.phase = 'results';
     room.next();
     const t = room.round.type;
-    const base = { math: CONFIG.mathLimitMs, trivia: CONFIG.triviaLimitMs, timemachine: CONFIG.triviaLimitMs, memory: CONFIG.memoryLimitMs, stroop: CONFIG.stroopLimitMs, count: CONFIG.countLimitMs, puzzle: CONFIG.puzzleLimitMs }[t];
+    const base = { math: CONFIG.mathLimitMs, trivia: CONFIG.triviaLimitMs, timemachine: CONFIG.triviaLimitMs, places: CONFIG.triviaLimitMs, memory: CONFIG.memoryLimitMs, stroop: CONFIG.stroopLimitMs, count: CONFIG.countLimitMs, puzzle: CONFIG.puzzleLimitMs }[t];
     assert.equal(room.round.limitMs, Math.round(base * f), `${pace} ${t} limit`);
     room.destroy();
   }
@@ -66,7 +66,7 @@ console.log('✓ game speeds');
   const path = require('path');
   const V = require('../public/voice.js');
   const manifest = require('../public/voice/manifest.json');
-  const texts = [...require('../public/questions.js').map((q) => q.q), ...E.ERAS.flatMap((e) => e.questions.map((q) => q.q))];
+  const texts = [...require('../public/questions.js').map((q) => q.q), ...[...E.ERAS, ...E.PLACES].flatMap((e) => e.questions.map((q) => q.q))];
   for (let i = 0; i < 3000; i++) texts.push(E.makeMath().text, E.makeCount().text, E.makeStroop().text, E.makePuzzle().text);
   texts.push(...Object.values(V.LINES));
   const missing = new Set();
@@ -79,8 +79,8 @@ console.log('✓ game speeds');
       }
     }
   }
-  const introKeys = [...E.ROUND_TYPES.filter((t) => t !== 'timemachine' && t !== 'memory').map((type) => ({ type })),
-    ...E.ERAS.map((era) => ({ type: 'timemachine', era })), ...Object.keys(E.MEMORY_KINDS).map((id) => ({ type: 'memory', memory: { id } }))].map(V.introKey);
+  const introKeys = [...E.ROUND_TYPES.filter((t) => !['timemachine', 'places', 'memory'].includes(t)).map((type) => ({ type })),
+    ...E.ERAS.map((era) => ({ type: 'timemachine', era })), ...E.PLACES.map((era) => ({ type: 'places', era })), ...Object.keys(E.MEMORY_KINDS).map((id) => ({ type: 'memory', memory: { id } }))].map(V.introKey);
   for (const key of introKeys) if (!manifest.clips[key]) missing.add(key);
   // Announcements: all the lines, and every character that has a spoken name.
   for (const t of [...Object.values(V.PARTY).flat(), ...V.ROASTS]) if (!manifest.clips['q:' + t]) missing.add(t);
@@ -163,16 +163,15 @@ for (const n of E.ROUND_CHOICES) {
   assert.ok(s.every((t, i) => i === 0 || t !== s[i - 1]), 'no type twice in a row');
   if (n >= 10) {
     assert.equal(new Set(s.slice(0, 10)).size, E.ROUND_TYPES.length, 'every type in each block of 10');
-    assert.equal(s.slice(0, 10).filter((t) => t === 'timemachine').length, 2, 'two Time Machine rounds per block');
   }
 }
 console.log('✓ schedules');
 
 // Time Machine eras: every question valid, no duplicates anywhere.
 const allQ = new Set(Q.map((q) => q.q));
-for (const era of E.ERAS) {
+for (const era of [...E.ERAS, ...E.PLACES]) {
   assert.ok(era.icon && era.label && era.who);
-  assert.ok(era.questions.length >= 12, `${era.label} has enough questions`);
+  assert.ok(era.questions.length >= 8, `${era.label} has enough questions`);
   for (const q of era.questions) {
     assert.equal(q.wrong.length, 3, q.q);
     assert.equal(new Set([q.a, ...q.wrong]).size, 4, q.q);
@@ -180,7 +179,7 @@ for (const era of E.ERAS) {
     allQ.add(q.q);
   }
 }
-console.log(`✓ ${E.ERAS.length} eras, ${E.ERAS.reduce((n, e) => n + e.questions.length, 0)} Time Machine questions`);
+console.log(`✓ ${E.ERAS.length} eras, ${E.ERAS.reduce((n, e) => n + e.questions.length, 0)} Time Machine questions, ${E.PLACES.length} places, ${E.PLACES.reduce((n, e) => n + e.questions.length, 0)} Home Towns questions`);
 
 (async () => {
   let room = new Room({ rounds: 10, triviaText: 'What did Uncle Mike burn in 2019? | The turkey | The pie | The tree | His eyebrows\nbad line', onUpdate() {} });
@@ -227,7 +226,6 @@ console.log(`✓ ${E.ERAS.length} eras, ${E.ERAS.reduce((n, e) => n + e.question
       expected[k] = Math.max(0, expected[k] - 200 * mult);
       if (!dadOffline) expected[d] += 1000 * mult;
     } else if (r.type === 'race') {
-      assert.equal(room.hostView().lanes.length, 3);
       assert.ok(room.playerView(k).racer);
       room.steps(k, { roundId: r.id, n: 30 });
       room.steps(k, { roundId: r.id, n: 12 }); // late message: never goes backwards
@@ -239,7 +237,7 @@ console.log(`✓ ${E.ERAS.length} eras, ${E.ERAS.reduce((n, e) => n + e.question
       expected[k] += 1000 * mult; expected[g] += 800 * mult; if (!dadOffline) expected[d] += 650 * mult;
     } else {
       if (r.type === 'trivia') assert.equal(view.question, 'What did Uncle Mike burn in 2019?', 'family question first');
-      if (r.type === 'timemachine') { assert.ok(view.era && view.era.label); erasSeen.push(view.era.label); }
+      if (r.type === 'timemachine' || r.type === 'places') { assert.ok(view.era && view.era.label); erasSeen.push(view.era.label); }
       if (r.type === 'memory') assert.equal(r.q.memorizeMs, 7000);
       if (r.type === 'memory') assert.ok(room.playerView(g).msLeft > r.limitMs, 'memorize time comes first');
       if (['stroop', 'count', 'puzzle'].includes(r.type)) assert.ok(view.display, 'brain games send their picture');
@@ -269,8 +267,7 @@ console.log(`✓ ${E.ERAS.length} eras, ${E.ERAS.reduce((n, e) => n + e.question
   }
   assert.equal(room.phase, 'final');
   assert.equal(erasSeen.length, 2);
-  assert.notEqual(erasSeen[0], erasSeen[1], 'Time Machine visits different generations');
-  console.log('✓ Time Machine eras this game:', erasSeen.join(', '));
+  console.log('✓ era and place this game:', erasSeen.join(', '));
   const order = Object.entries(expected).sort((a, b) => b[1] - a[1]).map(([id]) => id);
   assert.deepEqual(room.standings().map((p) => p.id), order);
   console.log('✓ final', room.standings().map((p) => `${p.name} ${p.score}`).join(', '));

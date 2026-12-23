@@ -56,7 +56,7 @@
     if (!room) return;
     const prevPhase = state && state.phase;
     state = room.hostView();
-    if (state.phase === 'active' && prevPhase !== 'active' && state.round && (state.round.type === 'trivia' || state.round.type === 'timemachine') && !state.round.custom) markSeen(state.round.question);
+    if (state.phase === 'active' && prevPhase !== 'active' && state.round && ['trivia', 'timemachine', 'places'].includes(state.round.type) && !state.round.custom) markSeen(state.round.question);
     render(prevPhase);
     // Each phone gets its own view (only its own answer, its own reaction delay…).
     const st = room.standings();
@@ -123,7 +123,7 @@
     }
     if (!c.pid) return;
     if (m.t === 'answer') room.answer(c.pid, m);
-    else if (m.t === 'steps') { if (room.steps(c.pid, m)) moveRunner(c.pid, room.round.steps.get(c.pid), GameEngine.CONFIG.raceTaps); }
+    else if (m.t === 'steps') room.steps(c.pid, m); // the track reads the new count on its next frame
     else if (m.t === 'leave') { conns.delete(c.pid); room.remove(c.pid); c.pid = null; }
   }
 
@@ -701,11 +701,11 @@
     } else if (r.type === 'race') {
       app.innerHTML = `
         <div class="host-q">
-          <div class="status-line"><span>🏁 Round ${r.number}/${r.total}${r.multiplier > 1 ? ' · 🔥 Double points' : ''}</span><span class="race-tap">TAP! TAP! TAP!</span><span class="js-cd"></span></div>
+          <div class="status-line"><span>🏁 Round ${r.number}/${r.total}${r.multiplier > 1 ? ' · 🔥 Double points' : ''} · <span id="acount"></span></span><span class="race-tap">TAP! TAP! TAP!</span><span class="js-cd"></span></div>
           <div class="track" id="track"></div>
-          <div class="status-line"><span id="acount"></span></div>
         </div>`;
       XG.setDeadline(s.msLeft, r.limitMs);
+      startTrack(s);
     } else {
       app.innerHTML = `
         <div class="host-q">
@@ -735,37 +735,114 @@
     updateActive(s);
   }
 
-  /* 🏁 The race track: one lane per player. Animal emoji face left, so the CSS turns them around. */
-  const runnerX = (steps, goal) => `calc((100% - var(--runner)) * ${Math.min(1, steps / goal).toFixed(3)})`;
-  function updateTrack(s) {
-    const track = document.getElementById('track');
-    if (!track || !s.lanes) return;
-    const ids = s.lanes.map((l) => l.id).join();
-    if (track.dataset.ids !== ids) { // first drawing, or someone joined or left
-      track.dataset.ids = ids;
-      track.style.setProperty('--lane', `min(120px, calc(60vh / ${s.lanes.length}))`);
-      track.innerHTML = s.lanes.map((l) => `
-        <div class="lane" data-id="${esc(l.id)}">
-          <span class="lane-nm">${esc(l.name)}</span>
-          <div class="lane-run"><span class="runner" style="left:${runnerX(l.steps, s.round.goal)}"><span class="mount">${l.racer}</span><span class="rider">${esc(l.avatar)}</span></span></div>
-          <span class="lane-pos"></span>
-        </div>`).join('');
-    }
-    s.answered.map((id) => [id, room.round.answers.get(id).ms]).sort((a, b) => a[1] - b[1]).forEach(([id], i) => {
-      const lane = track.querySelector(`.lane[data-id="${CSS.escape(id)}"]`);
-      if (!lane) return;
-      lane.classList.add('done');
-      lane.querySelector('.runner').style.left = runnerX(1, 1);
-      lane.querySelector('.lane-pos').textContent = ['🥇', '🥈', '🥉'][i] || `#${i + 1}`;
-    });
+  /* 🏁 The race track, seen from above: an oval, one lap from the line back to the line. Everyone has
+     their own lane, but the same number of taps always puts you at the same point of the lap, so whoever
+     looks ahead is ahead. The middle shows the live order. All sizes are in a 1120 × 600 drawing. */
+  const TRACK = { w: 1120, h: 600, outer: 288, inner: 138, half: 262 }; // half: half the length of a straight
+  const LANE_COLORS = ['#ff5d5d', '#4d9bff', '#ffd23f', '#3ddc84', '#c77dff', '#ff9f1c', '#ff8fc7', '#5ce1e6', '#c0e35b', '#f4f4f4'];
+  // Where progress p (0 to 1, a bit more for the run-out after the finish) is on the lap, for a lane of radius rad.
+  function lapPoint(p, rad) {
+    const { w, h, outer, inner, half } = TRACK;
+    const curve = (Math.PI * (outer + inner)) / 2;
+    const lap = 4 * half + 2 * curve;
+    let d = (((p % 1) + 1) % 1) * lap;
+    const cx = w / 2;
+    const cy = h / 2;
+    if (d < half) return { x: cx + d, y: cy + rad, right: true };
+    d -= half;
+    if (d < curve) { const t = (d / curve) * Math.PI; return { x: cx + half + Math.sin(t) * rad, y: cy + Math.cos(t) * rad, right: t < Math.PI / 2 }; }
+    d -= curve;
+    if (d < 2 * half) return { x: cx + half - d, y: cy - rad, right: false };
+    d -= 2 * half;
+    if (d < curve) { const t = (d / curve) * Math.PI; return { x: cx - half - Math.sin(t) * rad, y: cy - Math.cos(t) * rad, right: t > Math.PI / 2 }; }
+    return { x: cx - half + (d - curve), y: cy + rad, right: true };
   }
-  function moveRunner(id, steps, goal) {
-    const run = document.querySelector(`.lane[data-id="${CSS.escape(id)}"] .runner`);
-    if (!run) return;
-    run.style.left = runnerX(steps, goal);
-    run.classList.add('moving');
-    clearTimeout(run.still);
-    run.still = setTimeout(() => run.classList.remove('moving'), 400);
+  function trackSvg(lanes) {
+    const { w, h, outer, inner, half } = TRACK;
+    const oval = (r, attrs) => `<rect x="${w / 2 - half - r}" y="${h / 2 - r}" width="${2 * (half + r)}" height="${2 * r}" rx="${r}" ${attrs}/>`;
+    const step = (outer - inner) / lanes;
+    const lines = Array.from({ length: lanes - 1 }, (_, i) => oval(inner + step * (i + 1), 'fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="2"')).join('');
+    const size = (outer - inner) / 10;
+    const checks = Array.from({ length: 20 }, (_, i) => `<rect x="${w / 2 - size + (i % 2) * size}" y="${h / 2 + inner + Math.floor(i / 2) * size}" width="${size}" height="${size}" fill="${(i + Math.floor(i / 2)) % 2 ? '#111' : '#fff'}"/>`).join('');
+    return `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true">${oval(outer, 'fill="#b5633a" stroke="#fff" stroke-width="5"')}${lines}${oval(inner, 'fill="#1d6b3c" stroke="#fff" stroke-width="5"')}${checks}</svg>`;
+  }
+  // Finishers by time, then the rest by taps (in joining order while level).
+  function raceOrder() {
+    const { answers, steps } = room.round;
+    const goal = GameEngine.CONFIG.raceTaps;
+    const list = [...room.players.values()].map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, ms: answers.has(p.id) ? answers.get(p.id).ms : null, steps: steps.get(p.id) || 0 }));
+    const key = (x) => (x.ms != null ? x.ms : 1e9 - x.steps);
+    list.sort((x, y) => key(x) - key(y));
+    for (const x of list) { x.place = list.findIndex((y) => key(y) === key(x)) + 1; x.p = x.ms != null ? 1 : Math.min(0.99, x.steps / goal); }
+    return list;
+  }
+  const placeText = (n) => ['🥇', '🥈', '🥉'][n - 1] || `#${n}`;
+
+  function startTrack(s) {
+    const track = document.getElementById('track');
+    const rid = s.round.id;
+    const shown = new Map(); // playerId -> progress on screen, which glides towards the real progress
+    let ids = '';
+    let lanes = 1;
+    let order = [];
+    let lastOrder = 0;
+    let lastSent = 0;
+    let before = performance.now();
+    const els = new Map();
+    const layout = () => { // first drawing, or someone joined or left
+      const players = [...room.players.values()];
+      lanes = Math.max(3, Math.min(8, players.length)); // with more than 8 players, lanes are shared
+      track.style.setProperty('--size', players.length <= 5 ? 64 : players.length <= 10 ? 54 : 44);
+      track.innerHTML = `${trackSvg(lanes)}<div class="infield" id="infield"></div>
+        ${players.map((p, i) => `<div class="runner" data-id="${esc(p.id)}" style="--c:${LANE_COLORS[i % LANE_COLORS.length]}"><span class="mount"><i>${room._racer(p.id)}</i></span><span class="rider">${esc(p.avatar)}</span><span class="tag">${esc(p.name)}</span><span class="crown"></span></div>`).join('')}`;
+      els.clear();
+      track.querySelectorAll('.runner').forEach((el, i) => els.set(el.dataset.id, { el, lane: i % lanes, color: LANE_COLORS[i % LANE_COLORS.length] }));
+      lastOrder = 0;
+    };
+    const showOrder = () => {
+      const rows = order.slice(0, 10);
+      const started = order.some((x) => x.steps);
+      document.getElementById('infield').innerHTML = `<ol class="${rows.length > 5 ? 'two' : ''}">${rows.map((x) => `
+        <li class="${x.ms != null ? 'done' : ''}" style="--c:${els.get(x.id).color}"><b>${started ? placeText(x.place) : ''}</b><span>${esc(x.avatar)}</span><em>${esc(x.name)}</em><u><i style="width:${x.p * 100}%"></i></u><small>${x.ms != null ? `${(x.ms / 1000).toFixed(1)}s` : ''}</small></li>`).join('')}</ol>`;
+      for (const x of order) {
+        const crown = x.ms != null ? placeText(x.place) : started && x.place === 1 && x.steps ? '👑' : '';
+        const el = els.get(x.id).el.querySelector('.crown');
+        if (el.textContent !== crown) el.textContent = crown;
+      }
+    };
+    const frame = (now) => {
+      if (!track.isConnected || !room || !room.round || room.round.id !== rid) return;
+      requestAnimationFrame(frame);
+      const nowIds = [...room.players.keys()].join();
+      if (nowIds !== ids) { ids = nowIds; layout(); }
+      if (now - lastOrder > 250) { lastOrder = now; order = raceOrder(); showOrder(); }
+      if (now - lastSent > 500) { // tell each phone its place
+        lastSent = now;
+        for (const x of order) { const c = conns.get(x.id); if (c && x.steps) { try { c.send({ t: 'race', roundId: rid, place: x.place }); } catch {} } }
+      }
+      const glide = 1 - Math.exp(-(now - before) / 160);
+      before = now;
+      const scale = track.clientWidth / TRACK.w;
+      const gap = (TRACK.outer - TRACK.inner) / lanes;
+      const live = raceOrder();
+      live.forEach((x) => {
+        const it = els.get(x.id);
+        if (!it) return;
+        // Finishers run on past the line, the winner furthest, so they don't pile up on it.
+        const target = x.ms != null ? 1 + Math.max(0.02, 0.2 - 0.045 * (x.place - 1)) : x.p;
+        const was = shown.get(x.id) ?? x.p;
+        const p = was + (target - was) * glide;
+        shown.set(x.id, p);
+        // At the start they queue diagonally behind the line, so nobody is hidden; that evens out as they get going.
+        const queue = 0.02 * it.lane * Math.max(0, 1 - Math.max(0, p) / 0.15);
+        const at = lapPoint(p - queue, TRACK.outer - gap * (it.lane + 0.5));
+        it.el.style.transform = `translate(${at.x * scale}px, ${at.y * scale}px) scale(${scale})`;
+        it.el.style.zIndex = Math.round(at.y);
+        it.el.classList.toggle('right', at.right);
+        it.el.classList.toggle('moving', target - p > 0.003);
+      });
+    };
+    requestAnimationFrame(frame);
   }
 
   const optBody = (r, o) => (r.type === 'memory' ? XG.tileRow(o) : r.type === 'puzzle' ? XG.piece(o) : `<span>${esc(o)}</span>`);
@@ -786,7 +863,6 @@
 
   function updateActive(s) {
     if (s.round.type === 'race') {
-      updateTrack(s);
       const n = s.players.filter((p) => p.connected).length;
       document.getElementById('acount').textContent = s.round.allIn ? '🏁 Everyone made it!' : `${s.answered.length} / ${n} finished`;
       return;

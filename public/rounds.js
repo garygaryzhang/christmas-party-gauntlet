@@ -18,6 +18,7 @@
     count: { icon: '🔔', title: 'Quick Count', tag: 'How many can you see?', rules: 'Count the pictures, then tap the right number.' },
     puzzle: { icon: '🧩', title: 'Picture Puzzle', tag: 'Find the missing piece', rules: 'One piece of the picture is missing. Find the piece that fits the pattern.' },
     timemachine: { icon: '⏳', title: 'Time Machine', tag: 'From the 1940s to today', rules: 'A question from one generation’s childhood.' },
+    places: { icon: '🗺️', title: 'Home Towns', tag: 'Places our family calls home', rules: 'A question about a place our family comes from.' },
     memory: { icon: '🧠', title: 'Memory Game', tag: 'Look, then remember', rules: 'Remember the row, in order. Then find the match.' },
   };
 });
