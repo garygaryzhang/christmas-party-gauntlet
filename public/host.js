@@ -23,6 +23,7 @@
       pace: localStorage.getItem('xg.pace') || undefined, // the engine falls back to its default (relaxed)
       motion: localStorage.getItem('xg.motion') || undefined,
       triviaText: localStorage.getItem('xg.trivia') || '',
+      songs: XG_SONGS.list.map(({ id, t, by }) => ({ id, t, by })),
       onUpdate,
     });
     openPeer(false);
@@ -126,7 +127,6 @@
     if (!c.pid) return;
     if (m.t === 'answer') room.answer(c.pid, m);
     else if (m.t === 'steps') room.steps(c.pid, m); // the track reads the new count on its next frame
-    else if (m.t === 'djReady') room.djReady(c.pid, m);
     else if (m.t === 'live') room.liveValue(c.pid, m);
     else if (m.t === 'leave') { conns.delete(c.pid); room.remove(c.pid); c.pid = null; }
   }
@@ -162,7 +162,6 @@
   // Host actions call the engine directly.
   const act = {
     start: () => { room.muted = !soundOn; room.seenTrivia = loadSeen(); room.start(); },
-    dj: (id) => room.setDj(id),
     practice: (type) => { room.seenTrivia = loadSeen(); room.start(type); },
     motion: (m) => room.setMotion(m),
     next: () => room.next(),
@@ -276,7 +275,8 @@
   function loadClip(url) {
     if (typeof url === 'number') return Promise.resolve(url); // a pause
     if (!buffers.has(url)) {
-      const p = fetch(url).then((r) => { if (!r.ok) throw new Error(url); return r.arrayBuffer(); })
+      if (url.startsWith('song:')) for (const k of buffers.keys()) if (k.startsWith('song:')) buffers.delete(k); // these are big: keep one
+      const p = (url.startsWith('song:') ? XG_SONGS.data(url.slice(5)) : fetch(url).then((r) => { if (!r.ok) throw new Error(url); return r.arrayBuffer(); }))
         .then((data) => new Promise((ok, fail) => getCtx().decodeAudioData(data, ok, fail)));
       p.catch(() => buffers.delete(url));
       buffers.set(url, p);
@@ -321,7 +321,8 @@
     for (const url of urls) {
       if (token !== sayToken) return;
       if (typeof url === 'number') { await wait(url * 1000); continue; }
-      clipEl.src = url;
+      clipEl.src = url.startsWith('song:') ? URL.createObjectURL(new Blob([await XG_SONGS.data(url.slice(5))], { type: 'audio/wav' })) : url;
+      if (token !== sayToken) return;
       await clipEl.play();
       await new Promise((ok) => { clipEl.onended = ok; clipEl.onpause = ok; clipEl.onerror = ok; });
     }
@@ -367,11 +368,12 @@
       } catch { return token !== sayToken; }
   }
   // Name That Tune: the tune, over and over until the round ends. This is music, so it follows the 🔊 button, not the 🗣️ one.
-  const tuneUrl = (id) => `tunes/${id}.mp3`;
-  function playTune(id) {
+  const tuneUrl = (song) => (song.mine ? `song:${song.id}` : `tunes/${song.id}.mp3`); // song: = the family's own, from songs.js
+  function playTune(song) {
+    const url = tuneUrl(song);
     stopVoice();
     if (!soundOn) return;
-    playUrls([0.4, tuneUrl(id), 0.8, tuneUrl(id), 0.8, tuneUrl(id), 0.8, tuneUrl(id)], sayToken);
+    playUrls([0.4, url, 0.8, url, 0.8, url, 0.8, url], sayToken);
   }
 
   // The iPad's own voice, for questions without a recorded clip.
@@ -434,7 +436,7 @@
   const together = (players) => players.flatMap((p, i) => (i ? [...line(P.and), ...who(p)] : who(p)));
   const names = (players) => players.map((p) => p.name).join(' and ');
   // Everyone sharing the top score of a round (nobody, if no one scored).
-  const roundWinners = (r) => { const all = r.results.filter((x) => !x.dj); return all.filter((x) => x.points > 0 && x.points === Math.max(...all.map((y) => y.points))); };
+  const roundWinners = (r) => { const all = r.results; return all.filter((x) => x.points > 0 && x.points === Math.max(...all.map((y) => y.points))); };
 
   function announceRound(r) {
     const chimeTime = 0.7;
@@ -499,7 +501,7 @@
       const rules = r.era ? `${r.era.label}. ${r.era.who}` : r.memory ? r.memory.rules : T.rules;
       sayQuestion([...(double ? XG_VOICE.plan(L.double) : []), XG_VOICE.introKey(r)], voiceKind(), `${double ? L.double + ' ' : ''}${T.title}. ${rules}`);
       if (r.type === 'race') prefetch(L.go);
-      else if (r.type === 'tune') { if (!r.djName && soundOn) loadClip(tuneUrl(room.round.song.id)).catch(() => {}); }
+      else if (r.type === 'tune') { if (soundOn) loadClip(tuneUrl(room.round.song)).catch(() => {}); }
       else if (r.type === 'freeze') { [L.freeze, L.attackFreeze].forEach(prefetch); jokesFor(r.id).forEach((j) => prefetch(j.join(' '))); }
       else if (r.type === 'steady') [L.steady, L.attackSteady, L.hurry].forEach(prefetch);
       else if (r.type === 'shake') [L.shake, L.attackShake].forEach(prefetch);
@@ -508,7 +510,7 @@
       else if (room && room.round && room.round.q) prefetch(room.round.q.text);
     } else if (s.phase === 'active' && r.type === 'memory') {
       sayQuestion(s.msLeft - r.limitMs > 300 ? L.memorize : L.recall);
-    } else if (s.phase === 'active' && r.type === 'tune') { if (!r.djName) playTune(room.round.song.id); }
+    } else if (s.phase === 'active' && r.type === 'tune') playTune(room.round.song);
     else if (s.phase === 'active' && r.type === 'race') sayQuestion(L.go);
     else if (s.phase === 'active' && r.type === 'freeze') {
       const [a, b] = jokesFor(r.id).map((j) => j.join(' '));
@@ -542,9 +544,68 @@
   endBtn.onclick = () => { if (confirm('End the game now and show the final podium?')) act.finish(); };
 
   document.addEventListener('keydown', (e) => {
-    if (e.target.matches('textarea, input, select')) return;
+    if (e.target.matches('textarea, input, select') || document.querySelector('dialog[open]')) return;
     if ((e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight') && primary) { e.preventDefault(); primary(); }
   });
+
+  /* My Songs: the family's own music files for Name That Tune. Picked or dropped here, kept on this device only. */
+  const songsChanged = () => { room.setSongs(XG_SONGS.list.map(({ id, t, by }) => ({ id, t, by }))); drawSongs(); };
+  const songsBox = document.createElement('dialog');
+  songsBox.className = 'songs';
+  songsBox.innerHTML = `
+    <h2>🎵 My songs</h2>
+    <div class="muted">Name That Tune picks from these at random. They stay on this device; nothing is uploaded.</div>
+    <label class="drop"><input type="file" id="songFiles" multiple accept="audio/*,.mp3,.m4a,.aac,.wav,.aif,.aiff,.flac">➕ Choose songs<small>Pick as many as you like, or drop them here (MP3, M4A, WAV)</small></label>
+    <div id="songMsg" role="status"></div>
+    <div id="songList"></div>
+    <button class="btn go big" id="songsDone">Done</button>`;
+  document.body.appendChild(songsBox);
+  function openSongs() { document.getElementById('songMsg').textContent = ''; drawSongs(); songsBox.showModal(); }
+  function drawSongs() {
+    document.getElementById('songList').innerHTML = XG_SONGS.list.map((x) => `<div class="song" data-id="${esc(x.id)}"><button data-do="play" aria-label="Listen">▶</button><input value="${esc(x.t)}" aria-label="Song name" maxlength="60"><span>${esc(x.by)}</span><button data-do="del" aria-label="Remove">✕</button></div>`).join('');
+  }
+  document.getElementById('songsDone').onclick = () => songsBox.close();
+  songsBox.addEventListener('close', () => stopVoice());
+  document.getElementById('songList').addEventListener('click', async (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const { id } = b.parentElement.dataset;
+    stopVoice();
+    if (b.dataset.do === 'play') { playUrls([`song:${id}`], sayToken); return; }
+    const x = XG_SONGS.list.find((y) => y.id === id);
+    if (x && confirm(`Remove "${x.t}"?`)) { await XG_SONGS.remove(id); songsChanged(); }
+  });
+  document.getElementById('songList').addEventListener('change', async (e) => { await XG_SONGS.rename(e.target.parentElement.dataset.id, e.target.value); songsChanged(); });
+  let adding = false;
+  async function addSongs(files) {
+    if (adding || !files.length) return;
+    adding = true;
+    const msg = document.getElementById('songMsg');
+    const count = { added: 0, already: 0 };
+    const bad = [];
+    for (const [i, f] of files.entries()) { // one at a time: a whole song takes a lot of memory
+      msg.textContent = `⏳ Adding ${i + 1} of ${files.length}: ${f.name}`;
+      try { count[await XG_SONGS.add(f)]++; songsChanged(); } catch (e) {
+        console.warn(f.name, e);
+        if (e && e.name === 'QuotaExceededError') { bad.push('This device is out of space for more songs.'); break; }
+        bad.push(f.name);
+      }
+    }
+    msg.textContent = [`✅ ${count.added} added`, count.already && `${count.already} already here`].filter(Boolean).join(', ') + (bad.length ? `\n⚠️ Couldn't use: ${bad.join(', ')}\n(Songs downloaded in Apple Music or Spotify are locked to those apps.)` : '');
+    adding = false;
+  }
+  document.getElementById('songFiles').addEventListener('change', (e) => { const files = [...e.target.files]; e.target.value = ''; addSongs(files); });
+  document.addEventListener('dragover', (e) => { e.preventDefault(); document.body.classList.add('dragging'); });
+  document.addEventListener('dragleave', () => document.body.classList.remove('dragging'));
+  document.addEventListener('drop', (e) => {
+    e.preventDefault();
+    document.body.classList.remove('dragging');
+    const files = [...e.dataTransfer.files];
+    if (!files.length || !state || state.phase !== 'lobby') return;
+    if (!songsBox.open) openSongs();
+    addSongs(files);
+  });
+  XG_SONGS.load().then(() => { if (XG_SONGS.list.length && room) songsChanged(); }).catch((e) => console.warn('songs', e));
 
   /* Auto-advance: after each round's results, count down and move on by itself. */
   const MOTION_LABELS = { on: 'All of them', nospin: 'All except Spin Around', off: 'None' };
@@ -621,6 +682,7 @@
       <div class="lobby">
         <section class="lobby-players">
           <h2 id="pcount"></h2>
+          <button class="btn songs-btn" id="songsBtn"></button>
           <div class="chips" id="plist"></div>
         </section>
         <section class="card join-card">
@@ -646,10 +708,6 @@
             <label class="opt-row">Motion games (shake, balance, spin…)
               <select id="motion">${Object.entries(MOTION_LABELS).map(([k, label]) => `<option value="${k}" ${k === s.settings.motion ? 'selected' : ''}>${label}</option>`).join('')}</select>
             </label>
-            <label class="opt-row">Name That Tune music
-              <select id="dj"></select>
-            </label>
-            <div class="help">Pick a DJ to use real hits: their phone shows which song to play from their own Spotify, Apple Music or YouTube.</div>
             <label class="opt-row">Read questions aloud with
               <select id="voiceKind">${Object.entries(VOICE_KINDS).map(([k, label]) => `<option value="${k}" ${k === voiceKind() ? 'selected' : ''}>${label}</option>`).join('')}</select>
             </label>
@@ -673,6 +731,7 @@
       clearTimeout(deb);
       deb = setTimeout(() => act.trivia(ta.value), 400);
     });
+    document.getElementById('songsBtn').onclick = openSongs;
     document.getElementById('autoNext').addEventListener('change', (e) => {
       localStorage.setItem(AUTO_KEY, e.target.value);
       updateLobby(state);
@@ -682,7 +741,6 @@
       if (!voiceOn) { voiceOn = true; localStorage.setItem('xg.voice', 'on'); syncVoiceBtn(); }
       sayQuestion(SAMPLE, e.target.value); // a sample, so you can hear the voice
     });
-    document.getElementById('dj').addEventListener('change', (e) => act.dj(e.target.value));
     document.getElementById('motion').addEventListener('change', (e) => { localStorage.setItem('xg.motion', e.target.value); act.motion(e.target.value); });
     document.getElementById('glist').addEventListener('click', (e) => {
       const b = e.target.closest('button');
@@ -713,10 +771,7 @@
     document.getElementById('plist').innerHTML = n
       ? s.players.slice().reverse().map((p) => chip(p, 'kickable')).join('')
       : '<div class="empty">Grab your phones! 📱 Scan the code or type the link.</div>';
-    const djSel = document.getElementById('dj');
-    const djHtml = [['', 'Old favorites (plays by itself)'], ...s.players.map((p) => [p.id, `DJ: ${p.name}`])].map(([id, label]) => `<option value="${esc(id)}">${esc(label)}</option>`).join('');
-    if (djSel.dataset.html !== djHtml) { djSel.dataset.html = djHtml; djSel.innerHTML = djHtml; }
-    if (djSel.value !== (s.djId || '')) djSel.value = s.djId || '';
+    document.getElementById('songsBtn').textContent = XG_SONGS.list.length ? `🎵 My songs (${XG_SONGS.list.length})` : '🎵 Add my own songs';
     const auto = autoNextSec();
     document.getElementById('optSummary').textContent = `${s.settings.rounds} rounds · ${(PACE_LABELS[s.settings.pace] || '').split(' (')[0].toLowerCase()} speed · ${auto ? `auto-next ${auto}s` : 'manual next'}${s.triviaCount ? ` · ${s.triviaCount} family question${s.triviaCount === 1 ? '' : 's'}` : ''}`;
     const ns = document.getElementById('netStatus');
@@ -739,10 +794,9 @@
         <div class="type-icon">${T.icon}</div>
         <h1>${T.title}</h1>
         ${r.era ? `<div class="era-badge big">${esc(r.era.icon)} ${esc(r.era.label)}</div><p class="era-who">${esc(r.era.who)}</p>` : r.memory ? `<div class="era-badge big">${esc(r.memory.icon)} ${esc(r.memory.label)}</div><p class="muted">${r.memory.rules}</p>` : `<p class="muted">${T.rules}</p>${T.example || ''}`}
-        ${r.djName ? `<div class="era-badge big">🎧 DJ ${esc(r.djName)}</div><p class="era-who">is finding the song…</p>` : '<div class="cd-big js-cd"></div>'}
+        <div class="cd-big js-cd"></div>
       </div>`;
     XG.setDeadline(s.msLeft);
-    if (r.djName) return setActions('<button class="btn go" data-primary>🎵 The music is playing ▶</button>', () => act.next());
     setActions('');
   }
 
@@ -1013,7 +1067,7 @@
     q.innerHTML = `
       <div class="bar" style="margin-bottom:22px"><i class="js-bar"></i></div>
       <div class="q-text ${isMath ? 'math' : ''}" style="text-align:center;font-weight:900">${esc(isMemory ? 'Which row was it?' : r.question)}</div>
-      ${r.type === 'tune' ? `<div class="notes">${r.djName ? `<b>🎧 DJ ${esc(r.djName)}</b>` : soundOn ? '<span>🎵</span><span>🎶</span><span>🎵</span>' : '🔇 Turn the sound on to hear it!'}</div>` : ''}
+      ${r.type === 'tune' ? `<div class="notes">${soundOn ? '<span>🎵</span><span>🎶</span><span>🎵</span>' : '🔇 Turn the sound on to hear it!'}</div>` : ''}
       ${XG.promptVisual(r)}
       <div class="opts ${r.type === 'stroop' ? 'neutral' : r.type === 'puzzle' ? 'pieces' : ''}" style="margin-top:22px">${r.options.map((o, i) => `<div class="opt o${i} ${isMemory ? 'row-opt' : ''}"><span class="mk">${MARKERS[i]}</span>${optBody(r, o)}</div>`).join('')}</div>`;
     XG.setDeadline(msLeft, r.limitMs);
@@ -1030,7 +1084,7 @@
     const el = document.getElementById('alist');
     if (!el) return;
     el.innerHTML = s.players.map((p) => chip(p, done.has(p.id) ? 'done' : '')).join('');
-    const active = s.players.filter((p) => p.connected && !(s.round.djName && p.id === s.djId)).length;
+    const active = s.players.filter((p) => p.connected).length;
     document.getElementById('acount').textContent = s.round.allIn ? "✅ Everyone's in! Here comes the answer…" : `${done.size} / ${active} ${s.round.type === 'reaction' ? 'tapped' : 'answered'}`;
   }
 
@@ -1074,7 +1128,7 @@
       const fastest = winners[0];
       left = `
         ${r.era ? `<span class="era-badge">${esc(r.era.icon)} ${esc(r.era.label)}</span>` : ''}
-        <h2>${TYPES[r.type].icon} ${esc(r.type === 'memory' ? (r.memory ? r.memory.reveal : 'The tiles were…') : r.song && r.song.by ? `${r.song.t}, ${r.song.by} (${r.song.y})` : r.question)}</h2>
+        <h2>${TYPES[r.type].icon} ${esc(r.type === 'memory' ? (r.memory ? r.memory.reveal : 'The tiles were…') : r.song && r.song.by ? `${r.song.t}, ${r.song.by}` : r.question)}</h2>
         ${r.display ? `<div class="visual-small">${XG.promptVisual(r)}</div>` : ''}
         <div class="opts ${r.type === 'memory' ? 'col' : ''} ${r.type === 'stroop' ? 'neutral' : r.type === 'puzzle' ? 'pieces' : ''}" style="margin-top:12px">${r.options.map((o, i) => `
           <div class="opt reveal o${i} ${i === r.correct ? 'right' : 'wrong'} ${r.type === 'memory' ? 'row-opt' : ''}">
@@ -1083,7 +1137,7 @@
         <p class="answer-line">${fastest
           ? `⚡ Fastest: <b>${esc(fastest.avatar)} ${esc(fastest.name)}</b> in ${(fastest.ms / 1000).toFixed(1)}s`
           : '🙈 Nobody got that one!'}</p>
-        <p class="muted" style="font-size:1.2rem">${winners.length} of ${r.results.filter((x) => !x.dj).length} got it right</p>`;
+        <p class="muted" style="font-size:1.2rem">${winners.length} of ${r.results.length} got it right</p>`;
     }
     const last = r.number >= r.total;
     const won = roundWinners(r);

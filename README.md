@@ -19,7 +19,7 @@ Every game mixes fifteen kinds of round, from fast thumbs to brain teasers, so e
 | 🛎️ **Jingle Bells** | First to 40 shakes. Tickling the others is encouraged. | Kids |
 | 🗿 **Freeze** | Hold the phone up and stay still while the iPad tells jokes and everyone tries to make you laugh. | Straight faces |
 | 🌀 **Spin Around** | Turn around three times, or sit and tap. Distracting is fine, touching isn't. | The dizzy |
-| 🎵 **Name That Tune** | The iPad plays an old favorite; pick its name. Or choose a DJ in Options, who plays real hits from their own music app. | Everyone |
+| 🎵 **Name That Tune** | The iPad plays 30 seconds of a song; pick its name. Add your own music files with **🎵 Add my own songs** on the start screen (they stay on that device); without any, it plays built-in old favorites. | Everyone |
 | 🗺️ **Home Towns** | A question about somewhere the family comes from: Atlanta, Nashville, Pensacola, Mississippi, New York, Los Angeles, China or Scotland. | Locals |
 | 🧠 **Memory Game** | A row of things shows for a few seconds, then vanishes. Pick the row that matches exactly. The wrong rows differ by just one item. Each memory round uses something different: Mahjong tiles, Christmas things, a shopping list, an animal parade, colored lights, a phone number or playing cards. | Sharp eyes |
 
@@ -107,6 +107,7 @@ public/eras.js      Time Machine questions for each generation
 public/rounds.js    each round's name and rules (shown and read aloud)
 public/places.js    Home Towns questions for each place
 public/motion.js    reads the phone's movement; sensitivity settings (TUNE) are at the top
+public/songs.js     My Songs: the host's own music files, kept in the browser
 public/tunes.js     songs for Name That Tune (tools/make_tunes.py makes the music)
 public/voice.js     which recorded clips read each question
 public/voice/       the recorded clips (made by tools/make_voice.py: run it again after adding questions)

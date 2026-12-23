@@ -82,7 +82,6 @@
       case 'intro': return `intro:${rid}`;
       case 'active':
         if (s.round.type === 'reaction') return `react:${rid}`;
-        if (s.djSong) return `dj:${rid}`;
         if (s.round.type === 'race') return `race:${rid}`;
         if (XG.MOTION.includes(s.round.type)) return `move:${rid}`;
         return `q:${rid}:${s.answered || localAnswers[rid] ? 'y' : 'n'}`;
@@ -112,7 +111,6 @@
     const s = state;
     if (s.phase === 'lobby') drawLobby(s);
     else if (s.phase === 'intro') drawIntro(s);
-    else if (s.phase === 'active' && s.djSong) drawDj(s);
     else if (s.phase === 'active') s.round.type === 'reaction' ? drawReaction(s) : s.round.type === 'race' ? drawRace(s) : XG.MOTION.includes(s.round.type) ? drawMotion(s) : drawQuestion(s);
     else if (s.phase === 'results') drawResults(s);
     else if (s.phase === 'final') drawFinal(s);
@@ -218,33 +216,7 @@
 
   /* ------------------------------------------------------------- intro --- */
 
-  // Name That Tune, on the DJ's phone only: what to play, and a button to say it's playing.
-  function drawDj(s) {
-    const r = s.round;
-    const { t, by, y } = s.djSong;
-    const q = encodeURIComponent(`${t} ${by}`.replace(/[’!,]/g, ''));
-    const playing = s.phase === 'active';
-    app.innerHTML = `
-      <div class="screen center dj">
-        <div class="round-no">🎧 You're the DJ! 🤫 It's a secret</div>
-        <h1>${esc(t)}</h1>
-        <p class="era-who">${esc(by)} · ${y}</p>
-        ${playing ? '<p class="muted">Let it play! Stop the music when the iPad shows the answer.</p><p class="muted">You get the average of everyone’s points.</p>' : `
-        <p><b>1.</b> Open it, turn it up and press play</p>
-        <div class="dj-links">
-          <a class="btn" target="_blank" rel="noopener" href="https://open.spotify.com/search/${q}">Spotify</a>
-          <a class="btn" target="_blank" rel="noopener" href="https://music.apple.com/us/search?term=${q}">Apple Music</a>
-          <a class="btn" target="_blank" rel="noopener" href="https://music.youtube.com/search?q=${q}">YouTube Music</a>
-        </div>
-        <p><b>2.</b> Come back here and tap</p>
-        <button class="btn primary big" id="djGo">🎵 It's playing!</button>`}
-      </div>`;
-    const go = document.getElementById('djGo');
-    if (go) go.onclick = () => { go.disabled = true; setTimeout(() => { go.disabled = false; }, 2000); conn.send({ t: 'djReady', roundId: r.id }); };
-  }
-
   function drawIntro(s) {
-    if (s.djSong) return drawDj(s);
     const r = s.round;
     const T = TYPES[r.type];
     app.innerHTML = `
@@ -254,9 +226,8 @@
         <div class="type-icon ${s.racer ? 'flip' : ''}">${s.racer || T.icon}</div>
         <h1>${T.title}</h1>
         ${r.era ? `<div class="era-badge big">${esc(r.era.icon)} ${esc(r.era.label)}</div><p class="era-who">${esc(r.era.who)}</p>` : r.memory ? `<div class="era-badge big">${esc(r.memory.icon)} ${esc(r.memory.label)}</div><p class="muted">${r.memory.rules}</p>` : `<p class="muted">${T.rules}</p>${T.example || ''}`}
-        ${r.djName && !s.djSong ? `<div class="era-badge big">🎧 DJ ${esc(r.djName)}</div><p class="era-who">is finding the song…</p>` : ''}
         <div id="motionBox" data-type="${XG.MOTION.includes(r.type) ? r.type : ''}" data-rid="${esc(r.id)}"></div>
-        ${r.djName ? '' : '<div class="cd-big js-cd"></div>'}
+        <div class="cd-big js-cd"></div>
       </div>`;
     XG.setDeadline(s.msLeft);
     if (XG.MOTION.includes(r.type)) drawMotionBox();
@@ -659,8 +630,6 @@
     let detail = '';
     if (!res) {
       headline = 'You joined mid-round';
-    } else if (res.dj) {
-      emoji = '🎧'; headline = 'Thanks, DJ!'; detail = 'You get the average of everyone’s points. You can stop the music now.';
     } else if (r.type === 'reaction') {
       if (res.falseStart) { emoji = '💥'; headline = 'False start!'; }
       else if (res.missed) { emoji = '😴'; headline = 'No tap'; }

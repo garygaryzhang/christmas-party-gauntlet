@@ -15,7 +15,6 @@
     mathLimitMs: 20000,       // answer times are generous so every age can keep up
     triviaLimitMs: 25000,
     tuneLimitMs: 25000,
-    djMs: 90000,              // Name That Tune with a DJ: the longest they get to find the song and press play
     memoryLimitMs: 20000,     // time to pick after the items disappear
     stroopLimitMs: 15000,
     countLimitMs: 20000,
@@ -350,6 +349,7 @@
       this.settings = { rounds: ROUND_CHOICES.includes(Number(o.rounds)) ? Number(o.rounds) : 10, pace: o.pace in PACES ? o.pace : DEFAULT_PACE, motion: MOTION_CHOICES.includes(o.motion) ? o.motion : 'on' };
       this.practice = false;
       this.customTrivia = parseCustomTrivia(o.triviaText);
+      this.mySongs = o.songs || [];
       this.phase = 'lobby';
       this.phaseEndsAt = null;
       this.schedule = [];
@@ -368,7 +368,7 @@
         code: this.code, settings: this.settings, customTrivia: this.customTrivia,
         phase: this.phase, practice: this.practice, schedule: this.schedule, roundIndex: this.roundIndex,
         triviaQueue: this.triviaQueue.slice(0, 40), prevRanks: this.prevRanks,
-        eraOrder: this.eraOrder, eraQueues: this.eraQueues, placeOrder: this.placeOrder, placeQueues: this.placeQueues, tuneQueue: this.tuneQueue, hitQueue: this.hitQueue, djId: this.djId, memoryOrder: this.memoryOrder,
+        eraOrder: this.eraOrder, eraQueues: this.eraQueues, placeOrder: this.placeOrder, placeQueues: this.placeQueues, tuneQueue: this.tuneQueue, songQueue: this.songQueue, memoryOrder: this.memoryOrder,
         players: [...this.players.values()].map(({ id, name, avatar, score, lastPoints, joinedAt }) => ({ id, name, avatar, score, lastPoints, joinedAt })),
         round: r && { ...r, answers: [...r.answers], delays: [...r.delays], steps: r.steps && [...r.steps], live: r.live && [...r.live], ending: false },
       };
@@ -380,7 +380,7 @@
       Object.assign(room, {
         settings: { motion: 'on', ...data.settings }, practice: !!data.practice, customTrivia: data.customTrivia || [], phase: data.phase,
         schedule: data.schedule || [], roundIndex: data.roundIndex, triviaQueue: data.triviaQueue || [],
-        prevRanks: data.prevRanks || null, eraOrder: data.eraOrder, eraQueues: data.eraQueues, placeOrder: data.placeOrder, placeQueues: data.placeQueues || {}, tuneQueue: data.tuneQueue, hitQueue: data.hitQueue, djId: data.djId || null, memoryOrder: data.memoryOrder,
+        prevRanks: data.prevRanks || null, eraOrder: data.eraOrder, eraQueues: data.eraQueues, placeOrder: data.placeOrder, placeQueues: data.placeQueues || {}, tuneQueue: data.tuneQueue, songQueue: data.songQueue, memoryOrder: data.memoryOrder,
       });
       for (const p of data.players || []) room.players.set(p.id, { ...p, connected: false });
       if (data.round) room.round = { ...data.round, answers: new Map(data.round.answers), delays: new Map(data.round.delays), steps: data.round.steps && new Map(data.round.steps), live: data.round.live && new Map(data.round.live) };
@@ -441,7 +441,6 @@
     // The last round also announces double points, so it gets a little longer.
     _introMs() {
       const r = this.round;
-      if (r && r.dj) return CONFIG.djMs;
       return CONFIG.introMs + (r && r.multiplier > 1 ? CONFIG.finalIntroMs : 0) + (r && MOTION_TYPES.includes(r.type) ? CONFIG.motionIntroMs : 0);
     }
     setMotion(m) { if (this.phase === 'lobby' && MOTION_CHOICES.includes(m)) { this.settings.motion = m; this._changed(); } }
@@ -453,9 +452,10 @@
     start(only) {
       if (!(this.phase === 'lobby' || this.phase === 'final') || this.players.size === 0) return;
       const n = this.settings.rounds;
-      const tunes = !this.muted || !!this._dj(); // no music without sound
+      const tunes = !this.muted; // no music without sound
+      const twice = tunes && this.mySongs.length >= n / 5; // enough of the family's own songs for two in every 10 rounds
       this.practice = ROUND_TYPES.includes(only);
-      this.schedule = this.practice ? [only] : makeSchedule(n, this.settings.motion, [...(tunes && !this._dj() ? ['tune'] : []), ...(this.customTrivia.length ? ['trivia'] : [])], tunes && !this._dj() ? [] : ['tune'], this._dj() ? ['tune', 'tune'] : []); // with a DJ: two songs in every 10 rounds
+      this.schedule = this.practice ? [only] : makeSchedule(n, this.settings.motion, [...(tunes && !twice ? ['tune'] : []), ...(this.customTrivia.length ? ['trivia'] : [])], tunes && !twice ? [] : ['tune'], twice ? ['tune', 'tune'] : []);
       // Family questions first (they're the best part), then the built-in bank.
       // Questions this iPad hasn't asked before come before ones it has.
       const seen = new Set(this.seenTrivia || []);
@@ -467,17 +467,7 @@
       const unheard = (list, key) => { const l = shuffle(list); return [...l.filter((x) => !seen.has(key(x))), ...l.filter((x) => seen.has(key(x)))]; };
       // Tunes the iPad plays: old favorites first, then classical, and Christmas songs last.
       this.tuneQueue = ['old', 'classic', 'xmas'].flatMap((k) => unheard(SONGS.TUNES.filter((x) => x.kind === k), (x) => x.t));
-      // Hits for the DJ: the 80s, 90s and 2010s take turns, with every 6th song from the 60s. Other decades only after those run out.
-      const era = (e) => unheard(SONGS.HITS.filter((x) => x.era === e), (x) => x.t);
-      const main = shuffle(['1980s', '1990s', '2010s']).map(era);
-      const sixties = era('1960s');
-      this.hitQueue = [];
-      for (let turn = 0; main.some((l) => l.length); turn++) {
-        const list = main[turn % 3];
-        if (list.length) this.hitQueue.push(list.shift());
-        if (this.hitQueue.length % 6 === 5 && sixties.length) this.hitQueue.push(sixties.shift());
-      }
-      this.hitQueue.push(...sixties, ...unheard(SONGS.HITS.filter((x) => !this.hitQueue.includes(x) && !sixties.includes(x)), (x) => x.t));
+      this.songQueue = unheard(this.mySongs, (x) => x.t);
       this.placeOrder = shuffle(PLACES.map((p) => p.id));
       const freshFirst = (themes) => Object.fromEntries(themes.map((e) => {
         const qs = shuffle(e.questions);
@@ -491,11 +481,12 @@
       this._startRound();
     }
 
-    // The DJ plays the songs for Name That Tune on their own phone, instead of answering. Needs someone else to answer.
-    setDj(id) { this.djId = this.players.has(id) ? id : null; this._changed(); }
-    _dj() { const p = this.players.get(this.djId); return p && p.connected && this.players.size > 1 ? p : null; }
-    djReady(playerId, msg) { if (this.round && this.round.dj === playerId && msg.roundId === this.round.id) this._musicOn(); }
-    _musicOn() { if (this.phase === 'intro' && this.round.dj) this._beginActive(); }
+    // The family's own songs ([{ id, t, by }]), for Name That Tune. With none, it plays the built-in tunes.
+    setSongs(list) {
+      this.mySongs = list;
+      if (this.songQueue) this.songQueue = this.songQueue.map((x) => list.find((y) => y.id === x.id)).filter(Boolean);
+      this._changed();
+    }
 
     next() {
       if (this.phase === 'intro') return this._musicOn();
@@ -522,7 +513,7 @@
     answer(playerId, msg) {
       const r = this.round;
       const player = this.players.get(playerId);
-      if (!player || this.phase !== 'active' || !r || msg.roundId !== r.id || r.answers.has(playerId) || r.dj === playerId) return;
+      if (!player || this.phase !== 'active' || !r || msg.roundId !== r.id || r.answers.has(playerId)) return;
       let ans;
       if (r.type === 'reaction') {
         const ms = Number(msg.ms);
@@ -617,14 +608,17 @@
         round.q = { ...triviaRound(this.placeQueues[place.id].shift()), era: { id: place.id, icon: place.icon, label: place.label, who: place.who } };
         round.limitMs = CONFIG.triviaLimitMs;
       } else if (type === 'tune') {
-        const dj = this._dj();
-        const [bank, name] = dj ? [SONGS.HITS, 'hitQueue'] : [SONGS.TUNES, 'tuneQueue'];
+        const mine = this.mySongs.length > 0;
+        const [bank, name] = mine ? [this.mySongs, 'songQueue'] : [SONGS.TUNES, 'tuneQueue'];
         if (!this[name] || !this[name].length) this[name] = shuffle(bank);
         const song = this[name].shift();
-        const like = (x) => x.t !== song.t && (dj ? x.era === song.era : x.kind === song.kind); // wrong answers from the same era or kind
-        round.q = triviaRound({ q: dj ? `Name this hit from the ${song.era}!` : SONGS.KINDS[song.kind], a: song.t, wrong: shuffle(bank.filter(like)).slice(0, 3).map((x) => x.t) });
-        round.song = song;
-        round.dj = dj ? dj.id : null;
+        // Wrong answers: other family songs and well-known hits, or built-in tunes of the same kind.
+        const plain = (t) => t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+        const used = new Set([plain(song.t)]);
+        const pool = mine ? [...shuffle(bank).slice(0, 3), ...shuffle(SONGS.HITS).slice(0, 8)] : bank.filter((x) => x.kind === song.kind);
+        const wrong = shuffle(pool).map((x) => x.t).filter((t) => !used.has(plain(t)) && used.add(plain(t))).slice(0, 3);
+        round.q = triviaRound({ q: mine ? 'What song is this?' : SONGS.KINDS[song.kind], a: song.t, wrong });
+        round.song = { ...song, mine };
         round.limitMs = CONFIG.tuneLimitMs;
       } else if (type === 'memory') {
         // Rows get longer as the game goes on: 4, 4, 5, 5, 6…
@@ -688,7 +682,7 @@
     _checkAllAnswered() {
       const r = this.round;
       if (this.phase !== 'active' || !r || r.ending) return false;
-      const waiting = [...this.players.values()].filter((p) => p.connected && !r.answers.has(p.id) && p.id !== r.dj);
+      const waiting = [...this.players.values()].filter((p) => p.connected && !r.answers.has(p.id));
       if (waiting.length || r.answers.size === 0) return false;
       r.ending = true;
       clearTimeout(this.timer);
@@ -751,11 +745,6 @@
           results.push({ id: p.id, name: p.name, avatar: p.avatar, choice: a ? a.choice : null, ms: a ? a.ms : null, correct, missed: !a, points: points * r.multiplier });
         }
         results.sort((x, y) => y.points - x.points || (x.ms ?? 1e9) - (y.ms ?? 1e9));
-        if (r.dj) { // the DJ gets the average of everyone else's points
-          const mine = results.find((x) => x.id === r.dj);
-          const others = results.filter((x) => x !== mine);
-          if (mine) Object.assign(mine, { dj: true, missed: false, points: others.length ? Math.round(others.reduce((n, x) => n + x.points, 0) / others.length) : 0 });
-        }
         r.counts = r.q.options.map((_, i) => results.filter((x) => x.choice === i).length);
       }
 
@@ -797,7 +786,6 @@
       if (!r) return null;
       const o = { id: r.id, type: r.type, multiplier: r.multiplier, number: this.roundIndex + 1, total: this.schedule.length };
       if (this.practice) o.practice = true;
-      if (r.dj) { const p = this.players.get(r.dj); o.djName = p ? p.name : 'the DJ'; }
       if (r.song && this.phase === 'results') o.song = r.song;
       if (r.q && r.q.memory) o.memory = r.q.memory; // which kind of memory game, for the intro screen
       if (r.q && r.q.era) o.era = r.q.era; // the era (Time Machine) or place (Home Towns), shown on the intro screen too: "this one's for the grandparents!"
@@ -828,7 +816,7 @@
       return {
         code: this.code, phase: this.phase, msLeft: this._msLeft(),
         settings: this.settings, roundChoices: ROUND_CHOICES, paces: Object.keys(PACES),
-        triviaCount: this.customTrivia.length, djId: this.djId || null,
+        triviaCount: this.customTrivia.length,
         players: this.standings(),
         round: this._roundPublic(true),
         answered: r && this.phase === 'active' ? [...r.answers.keys()] : [],
@@ -851,7 +839,6 @@
         if (r.type === 'reaction') { v.delay = this._delay(playerId); v.windowMs = CONFIG.reactionWindowMs; }
         if (r.steps) v.steps = r.steps.get(playerId) || 0;
       }
-      if (r && r.dj && r.dj === playerId) v.djSong = r.song; // only the DJ's phone knows
       if (r && r.type === 'race' && this.players.has(playerId)) v.racer = this._racer(playerId);
       if (r && this.phase === 'results') v.myResult = (r.results || []).find((x) => x.id === playerId) || null;
       if (this.phase === 'final') v.podium = st.slice(0, 3);

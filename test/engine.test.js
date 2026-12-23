@@ -333,40 +333,42 @@ console.log(`✓ ${E.ERAS.length} eras, ${E.ERAS.reduce((n, e) => n + e.question
   pr.destroy();
   console.log('✓ practice games');
 
-  // Name That Tune: the music box, then with a DJ.
+  // Name That Tune: the built-in tunes, then the family's own songs.
   {
     const fs = require('fs');
     const { TUNES, HITS, KINDS } = require('../public/tunes.js');
     for (const t of TUNES) { assert.ok(KINDS[t.kind]); assert.ok(fs.existsSync(`${__dirname}/../public/tunes/${t.id}.mp3`), `${t.id}.mp3`); }
-    for (const x of HITS) assert.ok(HITS.filter((y) => y.era === x.era).length >= 4 && x.by && x.y > 1950, x.t);
     for (const list of [TUNES, HITS]) assert.equal(new Set(list.map((t) => t.t)).size, list.length, 'no song twice');
     const tr = new Room({ onUpdate() {} });
-    const [a, b, dj] = ['A', 'B', 'DJ'].map((name) => tr.join({ name }).playerId);
+    const a = tr.join({ name: 'A' }).playerId;
     tr.start('tune');
-    assert.ok(tr.round.song.id && !tr.playerView(a).djSong);
-    assert.equal(new Set(tr.round.q.options).size, 4);
     assert.equal(tr.round.q.options[tr.round.q.correct], tr.round.song.t);
     assert.equal(tr.round.song.kind, 'old', 'old favorites come first');
-    for (let i = 0; i < 100; i++) {
+    assert.ok(!tr.round.song.mine);
+    const songs = ['Sweet Child O\' Mine', 'Billie Jean', 'Our Wedding Song', 'Wonderwall'].map((t, i) => ({ id: `s${i}`, t, by: 'Someone' }));
+    for (const count of [1, 2, 4]) for (let i = 0; i < 60; i++) {
+      tr.toLobby(); tr.setSongs(songs.slice(0, count)); tr.setRounds(20); tr.start();
+      assert.equal(tr.schedule.filter((t) => t === 'tune').length >= (count === 4 ? 4 : 1), true);
+      if (count === 4) for (const b of [0, 10]) assert.equal(tr.schedule.slice(b, b + 10).filter((t) => t === 'tune').length, 2);
       tr.toLobby(); tr.start('tune');
-      assert.equal(new Set(tr.hitQueue).size, HITS.length, 'every hit once');
-      const eras = tr.hitQueue.slice(0, 12).map((x) => x.era);
-      assert.equal(eras.filter((e) => e === '1960s').length, 2);
-      assert.equal(new Set(eras.slice(0, 3)).size, 3, 'the 80s, 90s and 2010s first');
-      for (const e of ['1980s', '1990s', '2010s']) assert.ok(eras.filter((x) => x === e).length >= 3, `${e} in the first 12: ${eras}`);
+      const { song, q } = tr.round;
+      assert.ok(song.mine && q.options[q.correct] === song.t);
+      assert.equal(new Set(q.options.map((t) => t.toLowerCase().replace(/[^a-z0-9]/g, ''))).size, 4, `${q.options}`);
+      assert.ok(!JSON.stringify(tr.playerView(a)).includes('"song"'), 'phones are not told the song');
     }
-    tr.toLobby();
-    tr.setDj(dj); tr.start('tune');
-    assert.ok(tr.playerView(dj).djSong.by && !tr.playerView(a).djSong && !JSON.stringify(tr.playerView(a)).includes(tr.round.song.by), 'only the DJ knows');
-    tr.djReady(a, { roundId: tr.round.id }); assert.equal(tr.phase, 'intro', 'only the DJ can start');
-    tr.djReady(dj, { roundId: tr.round.id }); assert.equal(tr.phase, 'active');
-    tr.answer(dj, { roundId: tr.round.id, choice: tr.round.q.correct, ms: 5 });
-    tr.answer(a, { roundId: tr.round.id, choice: tr.round.q.correct, ms: 0 });
-    tr.answer(b, { roundId: tr.round.id, choice: (tr.round.q.correct + 1) % 4, ms: 0 });
-    await until(() => tr.phase === 'results'); // doesn't wait for the DJ
-    assert.deepEqual([a, b, dj].map((id) => tr.players.get(id).score), [1000, 0, 500]);
-    tr.toLobby(); tr.setConnected(dj, false); tr.start('tune'); assert.ok(!tr.round.dj, 'DJ gone: music box');
+    tr.toLobby(); tr.muted = true; tr.start(); assert.ok(!tr.schedule.includes('tune'), 'no music when muted'); tr.muted = false;
+    tr.toLobby(); tr.setSongs([]); tr.start('tune'); assert.ok(!tr.round.song.mine);
     tr.destroy();
+    const S = require('../public/songs.js');
+    assert.equal(S.cleanTitle('Billie Jean (2012 Remaster)'), 'Billie Jean');
+    assert.equal(S.cleanTitle('Hey Jude - Remastered 2015'), 'Hey Jude');
+    assert.equal(S.cleanTitle('Sweet Dreams (Are Made of This)'), 'Sweet Dreams (Are Made of This)');
+    assert.deepEqual(S.fromFileName('03 - Queen - We Will Rock You.mp3'), { by: 'Queen', t: 'We Will Rock You' });
+    assert.equal(S.fromFileName('01 Take On Me.m4a').t, 'Take On Me');
+    assert.equal(S.fromFileName('9 to 5.mp3').t, '9 to 5');
+    assert.equal(S.fromFileName('99 Red Balloons.mp3').t, '99 Red Balloons');
+    const quiet = new Float32Array(1000 * 200).map((_, i) => (i > 90000 && i < 125000 ? 0.8 : 0.1));
+    const at = S.bestStart(quiet, 1000); assert.ok(at >= 88 && at <= 96, `starts at the loud part: ${at}`);
     console.log(`✓ Name That Tune (${TUNES.length} tunes, ${HITS.length} hits)`);
   }
 

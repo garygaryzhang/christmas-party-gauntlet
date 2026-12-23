@@ -472,6 +472,19 @@ body.host .reveal .piece { --pw: 64px; }
 .notes b { font-size: 2rem; }
 .notes span { display: inline-block; margin: 0 12px; animation: silly .9s ease-in-out infinite; }
 .notes span:nth-child(2) { animation-delay: -.3s; } .notes span:nth-child(3) { animation-delay: -.6s; }
-.dj-links { display: grid; gap: 10px; width: 100%; max-width: 320px; }
-.dj-links a { text-align: center; text-decoration: none; }
 .settings .help { font-weight: 400; }
+
+/* My Songs */
+.songs-btn { width: 100%; margin: 0 0 12px; padding-left: 8px; padding-right: 8px; }
+dialog.songs { width: min(720px, 94vw); max-height: 90vh; overflow: auto; color: #fff; background: #14352a; border: 1px solid var(--card-line); border-radius: 22px; padding: 22px; }
+dialog.songs::backdrop { background: #000a; }
+dialog.songs h2 { margin: 0 0 6px; }
+.drop { display: block; text-align: center; cursor: pointer; margin: 14px 0; padding: 26px 14px; border: 3px dashed var(--gold); border-radius: 18px; font-size: 1.25rem; font-weight: 800; }
+.drop small { display: block; margin-top: 6px; color: var(--muted); font-weight: 600; font-size: .95rem; }
+.drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.dragging .drop, .drop:focus-within { background: #f4c43022; }
+.song { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.song input { flex: 1; min-width: 0; font: inherit; font-weight: 700; color: #fff; background: #0005; border: 1px solid var(--card-line); border-radius: 10px; padding: 9px 12px; }
+.song span { color: var(--muted); max-width: 28%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.song button { font: inherit; color: #fff; background: var(--card); border: 1px solid var(--card-line); border-radius: 10px; width: 46px; height: 42px; cursor: pointer; }
+#songMsg { min-height: 1.4em; font-weight: 700; white-space: pre-line; }
