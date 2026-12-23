@@ -1,7 +1,18 @@
 // Prints every line the voice needs, as JSON: [{ key, text }]. Used by tools/make_voice.py.
 'use strict';
 const V = require('../public/voice.js');
+const E = require('../public/engine.js');
+const ROUNDS = require('../public/rounds.js');
 const TRIVIA = require('../public/questions.js');
-const ERAS = require('../public/eras.js');
-const texts = [...TRIVIA.map((q) => q.q), ...ERAS.flatMap((e) => e.questions.map((q) => q.q))];
-process.stdout.write(JSON.stringify(V.allKeys(texts).map((key) => ({ key, text: V.speakText(key) })), null, 1));
+
+const texts = [...TRIVIA.map((q) => q.q), ...E.ERAS.flatMap((e) => e.questions.map((q) => q.q))];
+const lines = V.allKeys(texts).map((key) => ({ key, text: V.speakText(key) }));
+
+// Round introductions: the same words as on screen.
+const plain = (html) => html.replace(/<[^>]+>/g, '');
+const intro = (r, rules) => lines.push({ key: V.introKey(r), text: `${ROUNDS[r.type].title}. ${plain(rules)}` });
+for (const type of E.ROUND_TYPES) if (type !== 'timemachine' && type !== 'memory') intro({ type }, ROUNDS[type].rules);
+for (const era of E.ERAS) intro({ type: 'timemachine', era }, `The ${era.label.replace(/\s*–\s*/, ' to ')}. ${era.who}`);
+for (const [id, k] of Object.entries(E.MEMORY_KINDS)) intro({ type: 'memory', memory: { id } }, k.rules);
+
+process.stdout.write(JSON.stringify(lines, null, 1));

@@ -78,6 +78,7 @@
       case 'intro': return `intro:${rid}`;
       case 'active':
         if (s.round.type === 'reaction') return `react:${rid}`;
+        if (s.round.type === 'race') return `race:${rid}`;
         return `q:${rid}:${s.answered || localAnswers[rid] ? 'y' : 'n'}`;
       case 'results': return `res:${rid}`;
       case 'final': return `final:${s.me ? s.me.rank : ''}`;
@@ -105,7 +106,7 @@
     const s = state;
     if (s.phase === 'lobby') drawLobby(s);
     else if (s.phase === 'intro') drawIntro(s);
-    else if (s.phase === 'active') s.round.type === 'reaction' ? drawReaction(s) : drawQuestion(s);
+    else if (s.phase === 'active') s.round.type === 'reaction' ? drawReaction(s) : s.round.type === 'race' ? drawRace(s) : drawQuestion(s);
     else if (s.phase === 'results') drawResults(s);
     else if (s.phase === 'final') drawFinal(s);
   }
@@ -214,9 +215,9 @@
       <div class="screen center">
         <div class="round-no">Round ${r.number} of ${r.total}</div>
         ${r.multiplier > 1 ? '<div class="double">🔥 Final round, double points!</div>' : ''}
-        <div class="type-icon">${T.icon}</div>
+        <div class="type-icon ${s.racer ? 'flip' : ''}">${s.racer || T.icon}</div>
         <h1>${T.title}</h1>
-        ${r.era ? `<div class="era-badge big">${esc(r.era.icon)} ${esc(r.era.label)}</div><p class="era-who">${esc(r.era.who)}</p>` : r.memory ? `<div class="era-badge big">${esc(r.memory.icon)} ${esc(r.memory.label)}</div><p class="muted">${r.memory.rules}</p>` : `<p class="muted">${T.rules}</p>`}
+        ${r.era ? `<div class="era-badge big">${esc(r.era.icon)} ${esc(r.era.label)}</div><p class="era-who">${esc(r.era.who)}</p>` : r.memory ? `<div class="era-badge big">${esc(r.memory.icon)} ${esc(r.memory.label)}</div><p class="muted">${r.memory.rules}</p>` : `<p class="muted">${T.rules}</p>${T.example || ''}`}
         <div class="cd-big js-cd"></div>
       </div>`;
     XG.setDeadline(s.msLeft);
@@ -225,7 +226,7 @@
   /* -------------------------------------------------------- math/trivia --- */
 
   // The content of an answer button: text, or a row of tiles in memory rounds.
-  const optBody = (r, o) => (r.type === 'memory' ? XG.tileRow(o) : `<span>${esc(o)}</span>`);
+  const optBody = (r, o) => (r.type === 'memory' ? XG.tileRow(o) : r.type === 'puzzle' ? XG.piece(o) : `<span>${esc(o)}</span>`);
 
   function drawQuestion(s) {
     const r = s.round;
@@ -275,7 +276,7 @@
         ${r.era ? `<div class="center"><span class="era-badge">${esc(r.era.icon)} ${esc(r.era.label)}</span></div>` : ''}
         <h2 class="q-text ${isMath ? 'math' : ''} ${r.display ? 'with-visual' : ''}">${esc(prompt)}</h2>
         ${XG.promptVisual(r)}
-        <div class="opts ${isMemory ? 'col' : ''} ${r.type === 'stroop' ? 'neutral' : ''} ${r.display ? 'compact' : ''}">${r.options.map((o, i) => `<button class="opt o${i} ${isMemory ? 'row-opt' : ''}" data-i="${i}"><span class="mk">${MARKERS[i]}</span>${optBody(r, o)}</button>`).join('')}</div>
+        <div class="opts ${isMemory ? 'col' : ''} ${r.type === 'stroop' ? 'neutral' : r.type === 'puzzle' ? 'pieces' : ''} ${r.display ? 'compact' : ''}">${r.options.map((o, i) => `<button class="opt o${i} ${isMemory ? 'row-opt' : ''}" data-i="${i}"><span class="mk">${MARKERS[i]}</span>${optBody(r, o)}</button>`).join('')}</div>
       </div>`;
     XG.setDeadline(msLeft, r.limitMs);
 
@@ -363,6 +364,59 @@
     cleanup = () => { done = true; clearTimeout(goTimer); clearTimeout(missTimer); pad.removeEventListener('pointerdown', onTap); };
   }
 
+  /* -------------------------------------------------------------- race --- */
+
+  const myTaps = {}; // roundId -> taps, so a redraw or reconnect never sends you back to the start
+
+  function drawRace(s) {
+    const r = s.round;
+    let taps = Math.max(myTaps[r.id] || 0, s.steps || 0);
+    let done = !!(localAnswers[r.id] || s.answered);
+    const t0 = performance.now() - Math.max(0, r.limitMs - s.msLeft); // joined late? the clock was already running
+    app.innerHTML = `
+      <div class="react race" id="pad">
+        <div class="race-top"><span class="js-cd"></span></div>
+        <div class="react-msg"><div class="race-animal" id="animal"><span class="flip">${s.racer}</span></div><div class="big" id="raceMsg">TAP TAP TAP!</div><div id="raceSub">Use two fingers to go faster</div></div>
+        <div class="race-bar"><i id="raceFill"></i><span class="flip" id="raceMe">${s.racer}</span><b>🏁</b></div>
+      </div>`;
+    XG.setDeadline(s.msLeft, r.limitMs);
+    const pad = document.getElementById('pad');
+    const animal = document.getElementById('animal');
+    const show = () => {
+      const pct = Math.min(100, (taps / r.goal) * 100);
+      document.getElementById('raceFill').style.width = `${pct}%`;
+      document.getElementById('raceMe').style.left = `calc((100% - 44px) * ${pct / 100})`;
+      if (done) {
+        pad.classList.add('finished');
+        document.getElementById('raceMsg').textContent = 'Finished! 🏁';
+        document.getElementById('raceSub').textContent = localAnswers[r.id] ? `in ${(localAnswers[r.id].ms / 1000).toFixed(1)}s` : '';
+      }
+    };
+    show();
+    let sent = taps;
+    const flush = () => { if (taps !== sent) { sent = taps; conn.send({ t: 'steps', roundId: r.id, n: taps }); } };
+    const sender = setInterval(flush, 150);
+    const onTap = (e) => {
+      e.preventDefault();
+      if (done) return;
+      myTaps[r.id] = ++taps;
+      animal.style.transform = taps % 2 ? 'translateY(-16px) rotate(-7deg)' : 'rotate(5deg)';
+      if (taps >= r.goal) {
+        done = true;
+        const ms = Math.max(1, Math.round(performance.now() - t0));
+        localAnswers[r.id] = { ms };
+        sendAnswer({ t: 'answer', roundId: r.id, ms });
+      }
+      show();
+    };
+    pad.addEventListener('pointerdown', onTap); // one per finger
+    // Fast tapping must not zoom the page or select anything.
+    const stop = (e) => e.preventDefault();
+    pad.addEventListener('touchstart', stop, { passive: false });
+    pad.addEventListener('touchend', stop, { passive: false });
+    cleanup = () => { clearInterval(sender); pad.removeEventListener('pointerdown', onTap); };
+  }
+
   /* ----------------------------------------------------------- results --- */
 
   function drawResults(s) {
@@ -378,8 +432,15 @@
       if (res.falseStart) { emoji = '💥'; headline = 'False start!'; }
       else if (res.missed) { emoji = '😴'; headline = 'No tap'; }
       else { emoji = '⚡'; headline = `${res.ms} ms`; }
+    } else if (r.type === 'race') {
+      if (res.missed) { emoji = '😴'; headline = 'No taps'; }
+      else {
+        emoji = ['🥇', '🥈', '🥉'][res.place - 1] || `<span class="flip">${res.racer}</span>`;
+        headline = ['1st place!', '2nd place!', '3rd place!'][res.place - 1] || `#${res.place} in the race`;
+        detail = res.ms != null ? `Finished in ${(res.ms / 1000).toFixed(1)}s` : `${res.steps} taps. So close!`;
+      }
     } else {
-      const answer = r.type === 'memory' ? XG.tileRow(r.options[r.correct], 'answer-tiles') : `<b>${esc(r.options[r.correct])}</b>`;
+      const answer = r.type === 'memory' ? XG.tileRow(r.options[r.correct], 'answer-tiles') : r.type === 'puzzle' ? XG.piece(r.options[r.correct]) : `<b>${esc(r.options[r.correct])}</b>`;
       if (res.correct) { emoji = '✅'; headline = 'Correct!'; detail = `in ${(res.ms / 1000).toFixed(1)}s`; }
       else if (res.missed) { emoji = '⏰'; headline = 'Out of time'; detail = `Answer: ${answer}`; }
       else { emoji = '❌'; headline = 'Not quite'; detail = `Answer: ${answer}`; }

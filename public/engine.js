@@ -10,13 +10,16 @@
   'use strict';
 
   const CONFIG = {
-    introMs: 7000,            // "Round 3: Quick Math" splash + rules + countdown (time to read them aloud)
+    introMs: 6000,            // "Round 3: Quick Math" splash + countdown (the same at every game speed)
+    finalIntroMs: 2000,       // extra for "Final round! Double points!"
     mathLimitMs: 20000,       // answer times are generous so every age can keep up
     triviaLimitMs: 25000,
     memoryLimitMs: 20000,     // time to pick after the items disappear
     stroopLimitMs: 15000,
     countLimitMs: 20000,
-    sequenceLimitMs: 25000,
+    puzzleLimitMs: 25000,
+    raceTaps: 50,             // taps to reach the finish line…
+    raceLimitMs: 20000,       // …or as far as you get in this time (the same at every game speed)
     memoryMsPerTile: 1500,    // how long the items stay up: 1.5 s per item…
     memoryExtraMs: 3000,      // …plus a little extra
     reactionMinDelay: 2000,   // random wait before a phone turns green…
@@ -28,9 +31,9 @@
     minHumanMs: 100,          // faster than this is anticipation: counts as a false start
     maxPlayers: 30,
   };
-  const ROUND_TYPES = ['reaction', 'math', 'trivia', 'timemachine', 'memory', 'stroop', 'count', 'sequence'];
-  const ROUND_CHOICES = [9, 12, 18, 27];
-  // Game speed: multiplies the intro, the memorize time and every answer time limit.
+  const ROUND_TYPES = ['reaction', 'math', 'trivia', 'timemachine', 'memory', 'stroop', 'count', 'puzzle', 'race'];
+  const ROUND_CHOICES = [10, 15, 20, 30];
+  // Game speed: multiplies the memorize time and every answer time limit.
   const PACES = { normal: 1, relaxed: 1.5, slow: 2 };
   const DEFAULT_PACE = 'relaxed';
   const REACTION_POINTS = [1000, 800, 650, 550, 450, 400, 350, 300];
@@ -105,39 +108,39 @@
   const MEMORY_KINDS = {
     mahjong: {
       icon: '🀄', label: 'Mahjong tiles', reveal: 'The tiles were…',
-      rules: 'Memorize the Mahjong tiles before they vanish, then pick the row that matches <b>exactly</b>, in the same order.',
+      rules: 'Remember the Mahjong tiles, in order. Then find the match.',
       random: () => (Math.random() < 0.75 ? pick(SUITS) + randInt(1, 9) : pick(HONORS)),
       similar: similarTile,
     },
     christmas: {
       icon: '🎄', label: 'Christmas things', reveal: 'The Christmas things were…',
-      rules: 'A row of Christmas things will appear. Remember them <b>in order</b>, then pick the matching row.',
+      rules: 'Remember the Christmas things, in order. Then find the match.',
       ...emojiKind(['🎅', '🤶', '🦌', '⛄', '🎄', '🎁', '🔔', '⭐', '🍪', '🧦', '🕯️', '🍭', '🛷', '🧸', '🎀']),
     },
     food: {
       icon: '🛒', label: 'Shopping list', reveal: 'The shopping list was…',
-      rules: "Here's the shopping list! Remember the food <b>in order</b>, then pick the matching list.",
+      rules: 'Remember the shopping list, in order. Then find the match.',
       ...emojiKind(['🍎', '🍌', '🍇', '🍓', '🍒', '🍐', '🍊', '🍋', '🥕', '🌽', '🥦', '🍉', '🥚', '🧀', '🍞']),
     },
     animals: {
       icon: '🐾', label: 'Animal parade', reveal: 'The animals were…',
-      rules: 'The animals are marching past! Remember them <b>in order</b>, then pick the matching parade.',
+      rules: 'Remember the animals, in order. Then find the match.',
       ...emojiKind(['🐶', '🐱', '🐭', '🐰', '🦊', '🐻', '🐼', '🐨', '🐯', '🦁', '🐮', '🐷', '🐸', '🐵', '🐧']),
     },
     colors: {
       icon: '🎨', label: 'Colored lights', reveal: 'The lights were…',
-      rules: 'The Christmas lights light up in a row. Remember the colors <b>in order</b>, then pick the matching row.',
+      rules: 'Remember the colored lights, in order. Then find the match.',
       ...emojiKind(['🔴', '🟠', '🟡', '🟢', '🔵', '🟣', '🟤', '⚫', '⚪']),
     },
     digits: {
       icon: '☎️', label: 'Phone number', reveal: 'The number was…',
-      rules: 'A phone number will appear. Remember the digits <b>in order</b>, then pick the matching number.',
+      rules: 'Remember the phone number, in order. Then find the match.',
       random: () => 'n:' + randInt(0, 9),
       similar: (t) => { const n = Number(t.slice(2)); return 'n:' + pick([n - 1, n + 1, n + 2, n - 2].filter((x) => x >= 0 && x <= 9)); },
     },
     cards: {
       icon: '🃏', label: 'Playing cards', reveal: 'The cards were…',
-      rules: 'Some playing cards will be dealt. Remember them <b>in order</b>, then pick the matching hand.',
+      rules: 'Remember the playing cards, in order. Then find the match.',
       random: () => card(randInt(0, 12), randInt(0, 3)),
       similar: (t) => {
         const { rank, suit } = parseCard(t);
@@ -172,7 +175,7 @@
     };
   }
 
-  // Each block of 9 rounds has every game type once, plus a second Time Machine (so more
+  // Each block of 10 rounds has every game type once, plus a second Time Machine (so more
   // generations get their turn), in a shuffled order. A reaction round always opens the game,
   // and the same type never comes twice in a row.
   const BLOCK = [...ROUND_TYPES, 'timemachine'];
@@ -215,7 +218,7 @@
     const [word, ink, ...rest] = shuffle(COLORS);
     // The word itself is always one of the options: that's the trap.
     const options = shuffle([ink.name, word.name, ...rest.slice(0, 2).map((c) => c.name)]);
-    return { kind: 'stroop', text: 'What color is the INK?', display: { word: word.name.toUpperCase(), ink: ink.hex }, options, correct: options.indexOf(ink.name) };
+    return { kind: 'stroop', text: 'What color are the letters?', display: { word: word.name.toUpperCase(), ink: ink.hex }, options, correct: options.indexOf(ink.name) };
   }
 
   /* 🔔 Quick Count: a scatter of Christmas emoji. How many of one kind? */
@@ -238,36 +241,62 @@
     return { kind: 'count', text: `How many ${target}?`, display: { items }, ...numberOptions(nTarget, [nTarget + 1, nTarget - 1], true) };
   }
 
-  /* 🧩 What's Next?: emoji patterns (easy for kids) and number patterns (for the grown-ups). */
-  const SEQ_EMOJI = ['🎅', '🎄', '⭐', '🎁', '🦌', '⛄', '🔔', '🍪', '🧦', '🍭', '❄️', '🐧', '🛷', '🎀'];
-  function makeSequence() {
-    if (Math.random() < 0.45) {
-      const unit = pick(['AB', 'ABC', 'AAB', 'ABB', 'ABCB', 'AABB', 'ABCD', 'AABC', 'ABAC']);
-      const letters = [...new Set(unit)];
-      const pool = shuffle(SEQ_EMOJI);
-      const map = Object.fromEntries(letters.map((l, i) => [l, pool[i]]));
-      const len = unit.length * 2 + randInt(0, unit.length - 1);
-      const items = Array.from({ length: len }, (_, i) => map[unit[i % unit.length]]);
-      const ans = map[unit[len % unit.length]];
-      const choices = [...letters.map((l) => map[l]), ...pool.slice(letters.length)].slice(0, 4);
-      const options = shuffle(choices);
-      return { kind: 'sequence', text: 'What comes next?', display: { items }, options, correct: options.indexOf(ans) };
-    }
-    let seq;
-    let plausible = [];
-    const kind = pick(['up', 'down', 'double', 'zigzag', 'squares', 'growing', 'tens', 'halves', 'odds']);
-    if (kind === 'up') { const a = randInt(1, 20), d = randInt(2, 9); seq = [0, 1, 2, 3, 4, 5].map((i) => a + i * d); plausible = [seq[5] + 1, seq[5] - 1]; }
-    else if (kind === 'down') { const d = randInt(2, 9), a = randInt(6 * d + 5, 99); seq = [0, 1, 2, 3, 4, 5].map((i) => a - i * d); plausible = [seq[5] + 1, seq[5] - 1]; }
-    else if (kind === 'double') { const a = randInt(1, 5); seq = [0, 1, 2, 3, 4, 5].map((i) => a * 2 ** i); plausible = [seq[4] + (seq[4] - seq[3]), seq[4] * 3]; }
-    else if (kind === 'zigzag') { const a = randInt(1, 10), p = randInt(3, 7), m = randInt(1, p - 1); seq = [a]; for (let i = 1; i < 6; i++) seq.push(seq[i - 1] + (i % 2 ? p : -m)); plausible = [seq[4] - m, seq[4] + p + p]; }
-    else if (kind === 'squares') { const k = randInt(1, 4); seq = [0, 1, 2, 3, 4, 5].map((i) => (k + i) ** 2); plausible = [seq[4] + (seq[4] - seq[3]), seq[5] + 1]; }
-    else if (kind === 'tens') { const a = randInt(1, 9), d = pick([10, 20, 25, 50]); seq = [0, 1, 2, 3, 4, 5].map((i) => a + i * d); plausible = [seq[5] + 1, seq[5] - d + 1]; }
-    else if (kind === 'halves') { const end = randInt(1, 6); seq = [5, 4, 3, 2, 1, 0].map((i) => end * 2 ** i); plausible = [seq[4] - 2, seq[4] / 2 + 1]; }
-    else if (kind === 'odds') { const a = randInt(0, 10) * 2 + 1, d = pick([2, 4]); seq = [0, 1, 2, 3, 4, 5].map((i) => a + i * d); plausible = [seq[5] + 1, seq[5] - 1]; }
-    else { const a = randInt(1, 10); seq = [a]; for (let i = 1; i < 6; i++) seq.push(seq[i - 1] + i); plausible = [seq[4] + 4, seq[4] + 6]; }
-    const ans = seq[5];
-    return { kind: 'sequence', text: 'What comes next?', display: { items: seq.slice(0, 5).map(String) }, ...numberOptions(ans, plausible) };
+  /* 🧩 Picture Puzzle: one piece of a picture is missing. Two kinds:
+     grid  - a 3×3 grid of tags whose shape, color or count follows a rule along the rows and columns;
+     quilt - a quilt that's the same left-to-right and top-to-bottom, with one corner missing. */
+  const PZ_SHAPES = ['star', 'tree', 'ball', 'heart', 'bell', 'candy'];
+  const PZ_COLORS = ['r', 'b', 'y'];
+  const QUESTION_PUZZLE = 'Which piece is missing?';
+  // Each rule says which shape, color and count (0-2) goes in row r, column c.
+  const GRID_RULES = [
+    { shape: (r) => r, color: (r, c) => c, count: () => 0 },             // each row a shape, each column a color
+    { shape: (r) => r, color: (r) => r, count: (r, c) => c },            // 1, 2, 3 along each row
+    { shape: (r, c) => (r + c) % 3, color: (r) => r, count: () => 0 },   // every shape once in each row
+    { shape: (r, c) => c, color: (r, c) => (r + c) % 3, count: (r) => r },
+    { shape: (r, c) => (r + c) % 3, color: (r, c) => (r + 2 * c) % 3, count: () => 0 },
+  ];
+  function makeGridPuzzle() {
+    const shapes = shuffle(PZ_SHAPES).slice(0, 3);
+    const colors = shuffle(PZ_COLORS);
+    const rule = pick(GRID_RULES);
+    const at = (r, c) => [rule.shape(r, c), rule.color(r, c), rule.count(r, c)];
+    const id = ([s, c, n]) => `g:${shapes[s]}:${colors[c]}:${n + 1}`;
+    const cells = [];
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) cells.push(at(r, c));
+    const hole = randInt(0, 8);
+    const ans = cells[hole];
+    // Wrong pieces use the same shapes, colors and counts, starting with those that differ in just one way.
+    const used = [0, 1, 2].map((k) => [...new Set(cells.map((x) => x[k]))]);
+    const others = [];
+    for (const a of used[0]) for (const b of used[1]) for (const n of used[2]) others.push([a, b, n]);
+    const diff = (x) => x.filter((v, k) => v !== ans[k]).length;
+    const wrong = shuffle(others.filter((x) => diff(x) > 0)).sort((x, y) => diff(x) - diff(y)).slice(0, 3);
+    return { cells: cells.map((x, i) => (i === hole ? null : id(x))), ans: id(ans), wrong: wrong.map(id) };
   }
+  function makeQuiltPuzzle() {
+    const flipX = (p) => [2, 1, 0, 5, 4, 3, 8, 7, 6].map((i) => p[i]).join('');
+    const flipY = (p) => [6, 7, 8, 3, 4, 5, 0, 1, 2].map((i) => p[i]).join('');
+    for (;;) {
+      const patch = Array.from({ length: 9 }, () => pick(['r', 'b', 'y', 'w'])).join('');
+      const corners = [patch, flipX(patch), flipY(patch), flipX(flipY(patch))];
+      if (new Set(corners).size < 4 || new Set(patch).size < 3) continue; // too plain: the pieces would look alike
+      const hole = randInt(0, 3);
+      return {
+        cells: corners.map((p, i) => (i === hole ? null : 'q:' + p)),
+        ans: 'q:' + corners[hole],
+        wrong: corners.filter((_, i) => i !== hole).map((p) => 'q:' + p), // right squares, turned the wrong way
+      };
+    }
+  }
+  function makePuzzle() {
+    const kind = Math.random() < 0.65 ? 'grid' : 'quilt';
+    const { cells, ans, wrong } = kind === 'grid' ? makeGridPuzzle() : makeQuiltPuzzle();
+    const options = shuffle([ans, ...wrong]);
+    return { kind: 'puzzle', text: QUESTION_PUZZLE, display: { kind, cells }, options, correct: options.indexOf(ans) };
+  }
+
+  // 🏁 Animal Race: everyone rides one of these.
+  const RACERS = ['🐎', '🦌', '🐇', '🐕', '🐅', '🐘', '🐪', '🦘', '🐖', '🐓', '🦏', '🐿️', '🐢', '🐄', '🐑'];
 
   function triviaRound(item) {
     const options = shuffle([item.a, ...item.wrong.slice(0, 3)]);
@@ -288,7 +317,7 @@
       this.code = o.code || makeCode();
       this.onUpdate = o.onUpdate || (() => {});
       this.players = new Map();
-      this.settings = { rounds: ROUND_CHOICES.includes(Number(o.rounds)) ? Number(o.rounds) : 12, pace: o.pace in PACES ? o.pace : DEFAULT_PACE };
+      this.settings = { rounds: ROUND_CHOICES.includes(Number(o.rounds)) ? Number(o.rounds) : 10, pace: o.pace in PACES ? o.pace : DEFAULT_PACE };
       this.customTrivia = parseCustomTrivia(o.triviaText);
       this.phase = 'lobby';
       this.phaseEndsAt = null;
@@ -310,11 +339,12 @@
         triviaQueue: this.triviaQueue.slice(0, 40), prevRanks: this.prevRanks,
         eraOrder: this.eraOrder, eraQueues: this.eraQueues, memoryOrder: this.memoryOrder,
         players: [...this.players.values()].map(({ id, name, avatar, score, lastPoints, joinedAt }) => ({ id, name, avatar, score, lastPoints, joinedAt })),
-        round: r && { ...r, answers: [...r.answers], delays: [...r.delays], ending: false },
+        round: r && { ...r, answers: [...r.answers], delays: [...r.delays], steps: r.steps && [...r.steps], ending: false },
       };
     }
 
     static restore(data, onUpdate) {
+      if ((data.schedule || []).some((t) => !ROUND_TYPES.includes(t))) throw new Error('saved by an older version of the game');
       const room = new Room({ code: data.code, onUpdate });
       Object.assign(room, {
         settings: data.settings, customTrivia: data.customTrivia || [], phase: data.phase,
@@ -322,7 +352,7 @@
         prevRanks: data.prevRanks || null, eraOrder: data.eraOrder, eraQueues: data.eraQueues, memoryOrder: data.memoryOrder,
       });
       for (const p of data.players || []) room.players.set(p.id, { ...p, connected: false });
-      if (data.round) room.round = { ...data.round, answers: new Map(data.round.answers), delays: new Map(data.round.delays) };
+      if (data.round) room.round = { ...data.round, answers: new Map(data.round.answers), delays: new Map(data.round.delays), steps: data.round.steps && new Map(data.round.steps) };
       // A round that was running when the page closed: restart the splash, or score what came in.
       if (room.phase === 'intro') room._setPhase('intro', room._introMs(), () => room._beginActive(), true);
       else if (room.phase === 'active') { room.phase = 'active'; room._endRound(true); }
@@ -377,7 +407,8 @@
     /* ---- host controls ---- */
 
     _paceFactor() { return PACES[this.settings.pace] || PACES[DEFAULT_PACE]; }
-    _introMs() { return Math.round(CONFIG.introMs * this._paceFactor()); }
+    // The last round also announces double points, so it gets a little longer.
+    _introMs() { return CONFIG.introMs + (this.round && this.round.multiplier > 1 ? CONFIG.finalIntroMs : 0); }
     setPace(p) { if (this.phase === 'lobby' && p in PACES) { this.settings.pace = p; this._changed(); } }
     setRounds(n) { if (this.phase === 'lobby' && ROUND_CHOICES.includes(Number(n))) { this.settings.rounds = Number(n); this._changed(); } }
     setTrivia(text) { this.customTrivia = parseCustomTrivia(text); this._changed(); }
@@ -432,6 +463,11 @@
         else if (msg.ms == null || !Number.isFinite(ms) || ms <= 0 || ms > CONFIG.reactionWindowMs) ans = { missed: true };
         else if (ms < CONFIG.minHumanMs) ans = { falseStart: true, ms: Math.round(ms) };
         else ans = { ms: Math.round(ms) };
+      } else if (r.type === 'race') { // sent on crossing the finish line
+        const ms = Number(msg.ms);
+        if (!Number.isFinite(ms) || ms <= 0) return;
+        ans = { ms: Math.min(Math.round(ms), r.limitMs) };
+        r.steps.set(playerId, CONFIG.raceTaps);
       } else {
         const choice = Number(msg.choice);
         if (!Number.isInteger(choice) || choice < 0 || choice >= r.q.options.length) return;
@@ -441,6 +477,17 @@
       }
       r.answers.set(playerId, ans);
       if (!this._checkAllAnswered()) this._changed();
+    }
+
+    // Race progress. Comes in several times a second from every phone, so it doesn't trigger a full
+    // update: the big screen just moves the runner. Counts are totals, so a lost message does no harm.
+    steps(playerId, msg) {
+      const r = this.round;
+      const n = Number(msg.n);
+      if (this.phase !== 'active' || !r || r.type !== 'race' || msg.roundId !== r.id || !this.players.has(playerId) || !Number.isInteger(n)) return false;
+      if (n <= (r.steps.get(playerId) || 0)) return false;
+      r.steps.set(playerId, Math.min(n, CONFIG.raceTaps));
+      return true;
     }
 
     /* ---- round flow ---- */
@@ -478,7 +525,7 @@
         const era = ERAS.find((e) => e.id === eraId) || ERAS[0];
         this.eraQueues = this.eraQueues || {};
         if (!this.eraQueues[era.id] || !this.eraQueues[era.id].length) this.eraQueues[era.id] = shuffle(era.questions);
-        round.q = { ...triviaRound(this.eraQueues[era.id].shift()), era: { icon: era.icon, label: era.label, who: era.who } };
+        round.q = { ...triviaRound(this.eraQueues[era.id].shift()), era: { id: era.id, icon: era.icon, label: era.label, who: era.who } };
         round.limitMs = CONFIG.triviaLimitMs;
       } else if (type === 'memory') {
         // Rows get longer as the game goes on: 4, 4, 5, 5, 6…
@@ -492,15 +539,25 @@
       } else if (type === 'count') {
         round.q = makeCount();
         round.limitMs = CONFIG.countLimitMs;
-      } else if (type === 'sequence') {
-        round.q = makeSequence();
-        round.limitMs = CONFIG.sequenceLimitMs;
+      } else if (type === 'puzzle') {
+        round.q = makePuzzle();
+        round.limitMs = CONFIG.puzzleLimitMs;
+      } else if (type === 'race') {
+        round.limitMs = CONFIG.raceLimitMs;
+        round.steps = new Map(); // playerId -> taps so far
+        round.racers = shuffle(RACERS);
       }
       this.round = round;
       const m = this._paceFactor();
-      round.limitMs = Math.round(round.limitMs * m);
+      if (type !== 'race') round.limitMs = Math.round(round.limitMs * m);
       if (round.q && round.q.memorizeMs) round.q.memorizeMs = Math.round(round.q.memorizeMs * m);
       this._setPhase('intro', this._introMs(), () => this._beginActive());
+    }
+
+    // Lanes go by joining order, so they don't jump around during the race.
+    _racer(playerId) {
+      const lane = Math.max(0, [...this.players.keys()].indexOf(playerId));
+      return this.round.racers[lane % this.round.racers.length];
     }
 
     _delay(playerId) {
@@ -517,7 +574,7 @@
         for (const p of this.players.values()) this._delay(p.id);
         ms = CONFIG.reactionMaxDelay + CONFIG.reactionWindowMs + CONFIG.graceMs + 1000;
       } else {
-        ms = (r.q.memorizeMs || 0) + r.limitMs + CONFIG.graceMs;
+        ms = ((r.q && r.q.memorizeMs) || 0) + r.limitMs + CONFIG.graceMs;
       }
       this._setPhase('active', ms, () => this._endRound());
     }
@@ -553,6 +610,19 @@
         }
         const order = (x) => (x.falseStart ? 1e9 : x.missed ? 2e9 : x.ms);
         results.sort((x, y) => order(x) - order(y));
+      } else if (r.type === 'race') {
+        // Finishers by time, then everyone else by how far they got. A tie shares the place.
+        for (const p of this.players.values()) {
+          const a = r.answers.get(p.id);
+          const steps = r.steps.get(p.id) || 0;
+          results.push({ id: p.id, name: p.name, avatar: p.avatar, racer: this._racer(p.id), ms: a ? a.ms : null, steps, missed: !steps });
+        }
+        const order = (x) => (x.ms != null ? x.ms : 1e9 - x.steps);
+        results.sort((x, y) => order(x) - order(y));
+        for (const x of results) {
+          x.place = results.findIndex((y) => order(y) === order(x)) + 1;
+          x.points = x.missed ? 0 : (REACTION_POINTS[x.place - 1] ?? 250) * r.multiplier;
+        }
       } else {
         for (const p of this.players.values()) {
           const a = r.answers.get(p.id);
@@ -612,6 +682,11 @@
         if (r.q.kind === 'memory') { o.pattern = r.q.pattern; o.memorizeMs = r.q.memorizeMs; }
         if (r.q.display) o.display = r.q.display;
       }
+      if (r.type === 'race') {
+        o.limitMs = r.limitMs;
+        o.goal = CONFIG.raceTaps;
+        if (this.phase === 'active' && r.ending) o.allIn = true;
+      }
       if (this.phase === 'results') {
         if (r.q) { o.correct = r.q.correct; o.counts = r.counts; }
         if (withResults) o.results = r.results;
@@ -627,6 +702,7 @@
         triviaCount: this.customTrivia.length,
         players: this.standings(),
         round: this._roundPublic(true),
+        lanes: r && r.type === 'race' && this.phase === 'active' ? [...this.players.values()].map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, racer: this._racer(p.id), steps: r.steps.get(p.id) || 0 })) : null,
         answered: r && this.phase === 'active' ? [...r.answers.keys()] : [],
       };
     }
@@ -645,12 +721,14 @@
         v.answered = !!a;
         if (a && a.choice != null) v.choice = a.choice;
         if (r.type === 'reaction') { v.delay = this._delay(playerId); v.windowMs = CONFIG.reactionWindowMs; }
+        if (r.type === 'race') v.steps = r.steps.get(playerId) || 0;
       }
+      if (r && r.type === 'race' && this.players.has(playerId)) v.racer = this._racer(playerId);
       if (r && this.phase === 'results') v.myResult = (r.results || []).find((x) => x.id === playerId) || null;
       if (this.phase === 'final') v.podium = st.slice(0, 3);
       return v;
     }
   }
 
-  return { Room, CONFIG, PACES, ROUND_TYPES, BLOCK, ERAS, ROUND_CHOICES, AVATARS, parseCustomTrivia, makeCode, makeMath, makeMemory, MEMORY_KINDS, makeStroop, makeCount, makeSequence, makeSchedule };
+  return { Room, CONFIG, PACES, ROUND_TYPES, BLOCK, ERAS, ROUND_CHOICES, AVATARS, parseCustomTrivia, makeCode, makeMath, makeMemory, MEMORY_KINDS, makeStroop, makeCount, makePuzzle, makeSchedule };
 });

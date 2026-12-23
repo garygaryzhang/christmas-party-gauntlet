@@ -186,12 +186,19 @@ body.host main { min-height: 100vh; padding: 28px 36px 120px; max-width: 1500px;
 .host-tools { display: flex; gap: 8px; }
 .host-tools .btn { padding: 10px 14px; font-size: .95rem; }
 
-.lobby { display: grid; grid-template-columns: minmax(300px, 420px) 1fr; gap: 24px; }
-.join-card { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.join-card .url { font-size: 1.2rem; font-weight: 700; word-break: break-all; }
-.join-card .code { font-size: 4.6rem; font-weight: 900; letter-spacing: .18em; color: var(--gold); line-height: 1; padding-left: .18em; }
-.join-card .qr { width: 240px; height: 240px; background: #fff; border-radius: 14px; padding: 6px; }
+.lobby { display: grid; grid-template-columns: 1fr minmax(340px, 1.6fr) 1fr; gap: 20px 26px; align-items: stretch; }
+.lobby h2 { font-size: 1.4rem; }
+.join-card { text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+.join-how { font-size: 1.4rem; font-weight: 800; }
+.join-card .url { color: var(--text); word-break: break-word; }
+.join-card .code { font-size: 5rem; font-weight: 900; letter-spacing: .18em; color: var(--gold); line-height: 1; padding-left: .18em; }
+.join-card .qr { width: min(44vh, 100%, 460px); aspect-ratio: 1; background: #fff; border-radius: 18px; padding: 8px; }
 .join-card .qr svg { width: 100%; height: 100%; display: block; }
+.lobby-games ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
+.lobby-games li { display: flex; align-items: center; gap: 12px; background: var(--card); border: 1px solid var(--card-line); border-radius: 14px; padding: 7px 14px; }
+.lobby-games .gi { font-size: 1.8rem; line-height: 1; }
+.lobby-games b { display: block; font-size: 1.05rem; line-height: 1.2; }
+.lobby-games small { color: var(--muted); font-size: .9rem; }
 .status { font-weight: 800; font-size: .95rem; }
 .status.ok { color: #5ef0a1; } .status.wait { color: var(--gold); }
 .opt-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; font-weight: 700; }
@@ -209,7 +216,9 @@ body.host main { min-height: 100vh; padding: 28px 36px 120px; max-width: 1500px;
 @keyframes pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 .empty { color: var(--muted); font-size: 1.2rem; padding: 30px 0; }
 
-.settings { margin-top: 24px; }
+.settings { grid-column: 1 / -1; }
+/* The Start button floats over the bottom right corner: leave it room. */
+.settings:not([open]) { margin-right: 330px; }
 .settings select { font: inherit; font-weight: 800; font-size: 1.05rem; padding: 10px; border-radius: 10px; background: #0006; color: #fff; border: 1px solid var(--card-line); }
 .settings summary { cursor: pointer; font-weight: 800; font-size: 1.05rem; }
 .settings summary span { color: var(--muted); font-weight: 700; }
@@ -290,6 +299,9 @@ body.host main { min-height: 100vh; padding: 28px 36px 120px; max-width: 1500px;
 @media (max-width: 900px) {
   body.host main { padding: 16px 16px 110px; }
   .lobby, .results { grid-template-columns: 1fr; }
+  .join-card { order: -1; }
+  .settings:not([open]) { margin-right: 0; }
+  .lobby-games ul { display: grid; grid-template-columns: 1fr 1fr; }
   .host-head .title { font-size: 1.5rem; }
   .host-intro h1 { font-size: 2.4rem; }
   .host-intro p { font-size: 1.1rem; }
@@ -325,9 +337,6 @@ body.host .opt.reveal.row-opt .tiles { --tw: 44px; }
 .stroop { text-align: center; font-size: clamp(3.5rem, 18vw, 7rem); font-weight: 900; letter-spacing: 2px; line-height: 1.1; padding: 6px 0 10px; text-shadow: 0 3px 0 #0006; }
 .scene { position: relative; width: 100%; height: min(42vh, 340px); background: #ffffff10; border: 1px solid var(--card-line); border-radius: var(--radius); }
 .scene span { position: absolute; font-size: clamp(1.6rem, 8vw, 2.4rem); line-height: 1; }
-.seq { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding: 8px 0 14px; }
-.seq-item { min-width: 46px; height: 52px; padding: 0 8px; display: grid; place-items: center; background: #ffffff14; border: 1px solid var(--card-line); border-radius: 12px; font-size: 1.7rem; font-weight: 900; font-variant-numeric: tabular-nums; }
-.seq-item.ask { background: var(--gold); color: #3a2a00; }
 .q-text.with-visual { padding: 4px 0; font-size: 1.4rem; }
 .opts.compact .opt { min-height: 74px; }
 .opts.neutral .opt { background: #ffffff1f; border: 2px solid #ffffff33; box-shadow: inset 0 -4px 0 #0004; }
@@ -335,12 +344,10 @@ body.host .opt.reveal.row-opt .tiles { --tw: 44px; }
 body.host .stroop { font-size: 9rem; }
 body.host .scene { height: 46vh; max-height: 460px; }
 body.host .scene span { font-size: 3.4rem; }
-body.host .seq-item { min-width: 90px; height: 96px; font-size: 3.2rem; border-radius: 18px; }
 body.host .visual-small .scene { height: 260px; }
 body.host .visual-small .scene span { font-size: 2rem; }
 body.host .visual-small .stroop { font-size: 4rem; }
-body.host .visual-small .seq-item { min-width: 54px; height: 58px; font-size: 1.8rem; }
-@media (max-width: 900px) { body.host .stroop { font-size: 4.5rem; } body.host .seq-item { min-width: 54px; height: 60px; font-size: 1.8rem; } body.host .scene span { font-size: 2.2rem; } }
+@media (max-width: 900px) { body.host .stroop { font-size: 4.5rem; } body.host .scene span { font-size: 2.2rem; } }
 
 /* ----------------------------------------------------- TIME MACHINE --- */
 .era-badge { display: inline-block; background: linear-gradient(90deg, #7b2ff7, #f107a3); color: #fff; font-weight: 900; border-radius: 999px; padding: 4px 14px; font-size: 1rem; margin-left: 8px; vertical-align: middle; }
@@ -351,3 +358,53 @@ body.host .era-badge.big { font-size: 2.6rem; padding: 12px 32px; }
 body.host .era-who { font-size: 2rem; }
 
 .auto-cd:not(:empty) { display: inline-grid; place-items: center; min-width: 1.7em; height: 1.7em; margin-left: 6px; border-radius: 50%; background: #0004; font-variant-numeric: tabular-nums; }
+
+.stroop-hint { text-align: center; margin: 0 0 10px; font-weight: 800; color: var(--gold); }
+.stroop-ex { font-size: 1.3rem; font-weight: 700; background: var(--card); border-radius: 14px; padding: 10px 18px; }
+.stroop-ex b { font-size: 1.25em; font-weight: 900; }
+body.host .stroop-hint { font-size: 1.6rem; }
+body.host .stroop-ex { font-size: 2rem; display: inline-block; }
+
+/* --------------------------------------------------- PICTURE PUZZLE --- */
+.piece { --pw: 74px; display: grid; width: var(--pw); height: var(--pw); background: #fff; border-radius: 12px; overflow: hidden; flex: none; }
+.piece svg { display: block; width: 100%; height: 100%; }
+.piece.ask { place-items: center; background: #0b1c2c; box-shadow: inset 0 0 0 4px var(--gold); color: var(--gold); font-size: 2.4rem; font-weight: 900; }
+.piece.quilt { grid-template: repeat(3, 1fr) / repeat(3, 1fr); gap: 1px; background: #0b1c2c; border: 1px solid #0b1c2c; border-radius: 4px; }
+.pz { display: grid; gap: 6px; justify-content: center; padding: 4px 0 12px; }
+.pz-grid { grid-template-columns: repeat(3, auto); }
+.pz-quilt { grid-template-columns: repeat(2, auto); gap: 2px; }
+.pz-quilt .piece { --pw: 112px; border-radius: 0; }
+.opts.pieces .opt { flex-direction: row; gap: 14px; background: #ffffff1f; border: 2px solid #ffffff33; box-shadow: inset 0 -4px 0 #0004; }
+.picked .piece { --pw: 90px; }
+.muted > .piece { margin: 8px auto 0; }
+body.host .pz .piece { --pw: min(11.5vh, 110px); }
+body.host .pz-quilt .piece { --pw: min(17vh, 165px); }
+body.host .host-q .opts.pieces { grid-template-columns: repeat(4, 1fr); }
+body.host .visual-small .pz .piece { --pw: 62px; }
+body.host .visual-small .pz-quilt .piece { --pw: 94px; }
+body.host .reveal .piece { --pw: 64px; }
+
+/* ------------------------------------------------------ ANIMAL RACE --- */
+.flip { display: inline-block; transform: scaleX(-1); }
+.react.race { touch-action: none; background: radial-gradient(circle at 50% 40%, #3fae5a, #14532d); }
+.react.race.finished { background: radial-gradient(circle at 50% 40%, #f4b400, #9a5b00); }
+.race-top { position: absolute; top: max(16px, env(safe-area-inset-top)); left: 0; right: 0; text-align: center; font-size: 1.8rem; font-weight: 900; }
+.race-animal { font-size: 8rem; line-height: 1.1; transition: transform .07s; }
+.react.race .big { font-size: 2.8rem; letter-spacing: 0; }
+.race-bar { position: absolute; left: 20px; right: 20px; bottom: max(40px, env(safe-area-inset-bottom)); height: 18px; border-radius: 9px; background: #0005; }
+.race-bar i { display: block; height: 100%; width: 0; border-radius: 9px; background: var(--gold); }
+.race-bar span { position: absolute; bottom: 12px; width: 44px; font-size: 2.2rem; line-height: 1; }
+.race-bar b { position: absolute; right: -8px; top: -6px; font-size: 1.6rem; line-height: 1; }
+.race-tap { color: var(--gold); font-weight: 900; }
+.track { --runner: calc(var(--lane) * 1.5); display: flex; flex-direction: column; border-radius: 18px; overflow: hidden; border: 3px solid #fff5; margin: 14px 0; }
+.lane { height: var(--lane); display: grid; grid-template-columns: 150px 1fr 60px; align-items: center; background: #b5633a; border-bottom: 2px dashed #fff7; }
+.lane:nth-child(even) { background: #a85732; }
+.lane:last-child { border-bottom: 0; }
+.lane-nm { padding: 0 12px; font-weight: 900; font-size: clamp(.8rem, calc(var(--lane) * .3), 1.4rem); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lane-run { position: relative; height: 100%; border-right: 12px solid; border-image: repeating-linear-gradient(#fff 0 8px, #111 8px 16px) 12; }
+.lane-pos { text-align: center; font-weight: 900; font-size: calc(var(--lane) * .5); line-height: 1; }
+.runner { position: absolute; top: 0; width: var(--runner); height: 100%; transition: left .22s linear; }
+.runner .mount { position: absolute; right: 0; bottom: 4%; font-size: calc(var(--lane) * .74); line-height: 1; transform: scaleX(-1); }
+.runner .rider { position: absolute; left: 0; bottom: 12%; font-size: calc(var(--lane) * .5); line-height: 1; }
+.runner.moving .mount { animation: gallop .24s ease-in-out infinite; }
+@keyframes gallop { 0%, 100% { transform: scaleX(-1); } 50% { transform: scaleX(-1) translateY(-14%) rotate(8deg); } }

@@ -123,6 +123,7 @@
     }
     if (!c.pid) return;
     if (m.t === 'answer') room.answer(c.pid, m);
+    else if (m.t === 'steps') { if (room.steps(c.pid, m)) moveRunner(c.pid, room.round.steps.get(c.pid), GameEngine.CONFIG.raceTaps); }
     else if (m.t === 'leave') { conns.delete(c.pid); room.remove(c.pid); c.pid = null; }
   }
 
@@ -274,13 +275,47 @@
     }
     return buffers.get(url);
   }
-  // The clip files for a question, or null if any piece is missing (then the iPad voice reads it).
-  function clipUrls(text, kind = voiceKind()) {
+  // The clip files for a question (or a list of clip keys), or null if any piece is missing (then the iPad voice reads it).
+  function clipUrls(what, kind = voiceKind()) {
     if (!manifest || kind === 'ipad' || !window.XG_VOICE) return null;
-    const ids = XG_VOICE.plan(text).map((k) => manifest.clips[k]);
+    const keys = Array.isArray(what) ? what : XG_VOICE.plan(what);
+    const ids = keys.map((k) => manifest.clips[k]);
     return ids.every(Boolean) ? ids.map((id) => `voice/${kind}/${id}.mp3`) : null;
   }
   const prefetch = (text) => { const urls = text && voiceOn && clipUrls(text); if (urls) urls.forEach((u) => loadClip(u).catch(() => {})); };
+
+  /* iPads sometimes put Web Audio to sleep mid-game (it says "interrupted", or says "running" while its
+     clock stands still), which made questions silent. So check it's really running before each question,
+     and if it isn't, play the clips through a plain audio element instead. */
+  const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  async function audioAwake() {
+    try {
+      const ctx = getCtx();
+      for (let i = 0, t0 = ctx.currentTime; i < 6; i++) {
+        await wait(60);
+        if (ctx.state === 'running' && ctx.currentTime > t0) return true;
+      }
+    } catch {}
+    return false;
+  }
+  const clipEl = new Audio();
+  clipEl.setAttribute('playsinline', '');
+  let clipElReady = false;
+  // iPad Safari only lets an audio element play by itself after it has played once during a tap.
+  function unlockClipEl() {
+    if (clipElReady || !voiceOn) return;
+    clipEl.src = silentWavUrl();
+    clipEl.play().then(() => { clipElReady = true; }).catch(() => {});
+  }
+  ['touchend', 'click'].forEach((ev) => document.addEventListener(ev, unlockClipEl, { capture: true }));
+  async function playWithElement(urls, token) {
+    for (const url of urls) {
+      if (token !== sayToken) return;
+      clipEl.src = url;
+      await clipEl.play();
+      await new Promise((ok) => { clipEl.onended = ok; clipEl.onpause = ok; clipEl.onerror = ok; });
+    }
+  }
 
   let playing = [];
   let sayToken = 0;
@@ -288,17 +323,22 @@
     sayToken++;
     playing.forEach((src) => { try { src.stop(); } catch {} });
     playing = [];
-    if (speech) speech.cancel();
+    clipEl.pause();
+    if (speech && (speech.speaking || speech.pending)) speech.cancel(); // only when needed: it can disturb other audio on iPads
   }
-  async function sayQuestion(text, kind = voiceKind()) {
+  async function sayQuestion(what, kind = voiceKind(), text = what) { // text: what the iPad's own voice says instead
     stopVoice();
-    if (!voiceOn || !text) return;
+    if (!voiceOn || !what) return;
     const token = sayToken;
-    const urls = clipUrls(text, kind);
+    const urls = clipUrls(what, kind);
     if (urls) {
       try {
-        const bufs = await Promise.all(urls.map(loadClip));
+        const [awake, bufs] = await Promise.all([
+          audioAwake(),
+          Promise.race([Promise.all(urls.map(loadClip)), wait(4000)]).catch(() => null),
+        ]);
         if (token !== sayToken) return; // the screen moved on while the clips were loading
+        if (!awake || !bufs) return await playWithElement(urls, token);
         const ctx = getCtx();
         let t = ctx.currentTime + 0.05;
         for (const buf of bufs) {
@@ -349,7 +389,7 @@
   let speechUnlocked = false;
   function unlockSpeech() {
     // iPad Safari only lets a page talk after a tap: say nothing, quietly, the first time.
-    if (speechUnlocked || !speech || !voiceOn) return;
+    if (speechUnlocked || !speech || !voiceOn || !(voiceKind() === 'ipad' || (state && state.triviaCount))) return; // only if it will be used
     speechUnlocked = true;
     const u = new SpeechSynthesisUtterance(' ');
     u.volume = 0;
@@ -365,12 +405,23 @@
     if (voiceOn) sayQuestion(SAMPLE); else stopVoice();
   };
 
-  // Only the question is read: when a question appears (for memory rounds, once the tiles are gone).
+  // Each round's name and rules are read on its intro screen, then the question when it appears.
   function narrate(s) {
     const r = s.round;
-    if (s.phase === 'intro' && room && room.round && room.round.q) prefetch(room.round.q.text);
-    if (s.phase !== 'active' || !r || r.type === 'reaction' || r.type === 'memory') return;
-    sayQuestion(r.question);
+    if (!r) return;
+    const L = XG_VOICE.LINES;
+    if (s.phase === 'intro') {
+      const T = TYPES[r.type];
+      const double = r.multiplier > 1;
+      const rules = r.era ? `${r.era.label}. ${r.era.who}` : r.memory ? r.memory.rules : T.rules;
+      sayQuestion([...(double ? XG_VOICE.plan(L.double) : []), XG_VOICE.introKey(r)], voiceKind(), `${double ? L.double + ' ' : ''}${T.title}. ${rules}`);
+      if (r.type === 'race') prefetch(L.go);
+      else if (r.type === 'memory') { prefetch(L.memorize); prefetch(L.recall); }
+      else if (room && room.round && room.round.q) prefetch(room.round.q.text);
+    } else if (s.phase === 'active' && r.type === 'memory') {
+      sayQuestion(s.msLeft - r.limitMs > 300 ? L.memorize : L.recall);
+    } else if (s.phase === 'active' && r.type === 'race') sayQuestion(L.go);
+    else if (s.phase === 'active' && r.type !== 'reaction') sayQuestion(r.question);
   }
 
   /* ----------------------------------------------------------- toolbar --- */
@@ -399,9 +450,9 @@
 
   /* Auto-advance: after each round's results, count down and move on by itself. */
   const PACE_LABELS = { normal: 'Normal (quick families)', relaxed: 'Relaxed (recommended)', slow: 'Extra relaxed (lots of time)' };
-  const AUTO_KEY = 'xg.autoNext';
-  const AUTO_CHOICES = [5, 10, 15, 20, 30, 0]; // seconds; 0 = off
-  const autoNextSec = () => { const v = localStorage.getItem(AUTO_KEY); return v === null ? 15 : Number(v); };
+  const AUTO_KEY = 'xg.autoNext2'; // renamed when the default got shorter, so older saved waits don't stick
+  const AUTO_CHOICES = [4, 6, 10, 15, 30, 0]; // seconds; 0 = off
+  const autoNextSec = () => { const v = localStorage.getItem(AUTO_KEY); return v === null ? 6 : Number(v); };
   let autoTimer = null;
   let autoLeft = 0;
   let autoPaused = false;
@@ -469,16 +520,21 @@
     const shortUrl = url.replace(/^https?:\/\//, '').replace(/\?.*$/, '').replace(/\/$/, '');
     app.innerHTML = `
       <div class="lobby">
-        <section class="card join-card">
-          <div class="muted">📱 Scan with your phone camera</div>
-          <div class="qr">${qrSvg(url)}</div>
-          <div class="muted">or go to <b class="url">${esc(shortUrl)}</b> and enter</div>
-          <div class="code">${esc(s.code)}</div>
-          <div class="status" id="netStatus"></div>
-        </section>
-        <section>
+        <section class="lobby-players">
           <h2 id="pcount"></h2>
           <div class="chips" id="plist"></div>
+        </section>
+        <section class="card join-card">
+          <div class="join-how">📱 Scan with your phone to play</div>
+          <div class="qr">${qrSvg(url)}</div>
+          <div class="code">${esc(s.code)}</div>
+          <div class="muted">or go to <b class="url">${esc(shortUrl)}</b> and enter the code</div>
+          <div class="status" id="netStatus"></div>
+        </section>
+        <section class="lobby-games">
+          <h2>${Object.keys(TYPES).length} kinds of games</h2>
+          <ul>${Object.values(TYPES).map((T) => `<li><span class="gi">${T.icon}</span><span><b>${T.title}</b><small>${T.tag}</small></span></li>`).join('')}</ul>
+        </section>
           <details class="settings card" id="tdet">
             <summary>⚙️ Options: <span id="optSummary"></span></summary>
             <label class="opt-row">Rounds
@@ -498,7 +554,6 @@
               <div class="help">One per line: <code>Question | Right answer | Wrong | Wrong | Wrong</code>. These come first in the trivia rounds. Saved on this device.</div>
             </div>
           </details>
-        </section>
       </div>`;
     const ta = document.getElementById('trivia');
     ta.value = localStorage.getItem('xg.trivia') || '';
@@ -561,7 +616,7 @@
         ${r.multiplier > 1 ? '<div class="double" style="font-size:1.4rem">🔥 FINAL ROUND, DOUBLE POINTS 🔥</div>' : ''}
         <div class="type-icon">${T.icon}</div>
         <h1>${T.title}</h1>
-        ${r.era ? `<div class="era-badge big">${esc(r.era.icon)} ${esc(r.era.label)}</div><p class="era-who">${esc(r.era.who)}</p>` : r.memory ? `<div class="era-badge big">${esc(r.memory.icon)} ${esc(r.memory.label)}</div><p class="muted">${r.memory.rules}</p>` : `<p class="muted">${T.rules}</p>`}
+        ${r.era ? `<div class="era-badge big">${esc(r.era.icon)} ${esc(r.era.label)}</div><p class="era-who">${esc(r.era.who)}</p>` : r.memory ? `<div class="era-badge big">${esc(r.memory.icon)} ${esc(r.memory.label)}</div><p class="muted">${r.memory.rules}</p>` : `<p class="muted">${T.rules}</p>${T.example || ''}`}
         <div class="cd-big js-cd"></div>
       </div>`;
     XG.setDeadline(s.msLeft);
@@ -582,6 +637,14 @@
           <div class="status-line" style="justify-content:center;margin:20px 0 10px"><span id="acount"></span></div>
           <div class="chips" id="alist" style="justify-content:center"></div>
         </div>`;
+    } else if (r.type === 'race') {
+      app.innerHTML = `
+        <div class="host-q">
+          <div class="status-line"><span>🏁 Round ${r.number}/${r.total}${r.multiplier > 1 ? ' · 🔥 Double points' : ''}</span><span class="race-tap">TAP! TAP! TAP!</span><span class="js-cd"></span></div>
+          <div class="track" id="track"></div>
+          <div class="status-line"><span id="acount"></span></div>
+        </div>`;
+      XG.setDeadline(s.msLeft, r.limitMs);
     } else {
       app.innerHTML = `
         <div class="host-q">
@@ -602,7 +665,7 @@
             ${XG.tileRow(r.pattern, `memo len${r.pattern.length}`)}
           </div>`;
         XG.setDeadline(memLeft);
-        memTimer = setTimeout(() => drawChoices(r, s.msLeft - memLeft), memLeft);
+        memTimer = setTimeout(() => { drawChoices(r, s.msLeft - memLeft); sayQuestion(XG_VOICE.LINES.recall); }, memLeft);
       } else {
         drawChoices(r, s.msLeft);
       }
@@ -611,7 +674,40 @@
     updateActive(s);
   }
 
-  const optBody = (r, o) => (r.type === 'memory' ? XG.tileRow(o) : `<span>${esc(o)}</span>`);
+  /* 🏁 The race track: one lane per player. Animal emoji face left, so the CSS turns them around. */
+  const runnerX = (steps, goal) => `calc((100% - var(--runner)) * ${Math.min(1, steps / goal).toFixed(3)})`;
+  function updateTrack(s) {
+    const track = document.getElementById('track');
+    if (!track || !s.lanes) return;
+    const ids = s.lanes.map((l) => l.id).join();
+    if (track.dataset.ids !== ids) { // first drawing, or someone joined or left
+      track.dataset.ids = ids;
+      track.style.setProperty('--lane', `min(120px, calc(60vh / ${s.lanes.length}))`);
+      track.innerHTML = s.lanes.map((l) => `
+        <div class="lane" data-id="${esc(l.id)}">
+          <span class="lane-nm">${esc(l.name)}</span>
+          <div class="lane-run"><span class="runner" style="left:${runnerX(l.steps, s.round.goal)}"><span class="mount">${l.racer}</span><span class="rider">${esc(l.avatar)}</span></span></div>
+          <span class="lane-pos"></span>
+        </div>`).join('');
+    }
+    s.answered.map((id) => [id, room.round.answers.get(id).ms]).sort((a, b) => a[1] - b[1]).forEach(([id], i) => {
+      const lane = track.querySelector(`.lane[data-id="${CSS.escape(id)}"]`);
+      if (!lane) return;
+      lane.classList.add('done');
+      lane.querySelector('.runner').style.left = runnerX(1, 1);
+      lane.querySelector('.lane-pos').textContent = ['🥇', '🥈', '🥉'][i] || `#${i + 1}`;
+    });
+  }
+  function moveRunner(id, steps, goal) {
+    const run = document.querySelector(`.lane[data-id="${CSS.escape(id)}"] .runner`);
+    if (!run) return;
+    run.style.left = runnerX(steps, goal);
+    run.classList.add('moving');
+    clearTimeout(run.still);
+    run.still = setTimeout(() => run.classList.remove('moving'), 400);
+  }
+
+  const optBody = (r, o) => (r.type === 'memory' ? XG.tileRow(o) : r.type === 'puzzle' ? XG.piece(o) : `<span>${esc(o)}</span>`);
   let memTimer = null;
 
   function drawChoices(r, msLeft) {
@@ -623,11 +719,17 @@
       <div class="bar" style="margin-bottom:22px"><i class="js-bar"></i></div>
       <div class="q-text ${isMath ? 'math' : ''}" style="text-align:center;font-weight:900">${esc(isMemory ? 'Which row was it?' : r.question)}</div>
       ${XG.promptVisual(r)}
-      <div class="opts ${r.type === 'stroop' ? 'neutral' : ''}" style="margin-top:22px">${r.options.map((o, i) => `<div class="opt o${i} ${isMemory ? 'row-opt' : ''}"><span class="mk">${MARKERS[i]}</span>${optBody(r, o)}</div>`).join('')}</div>`;
+      <div class="opts ${r.type === 'stroop' ? 'neutral' : r.type === 'puzzle' ? 'pieces' : ''}" style="margin-top:22px">${r.options.map((o, i) => `<div class="opt o${i} ${isMemory ? 'row-opt' : ''}"><span class="mk">${MARKERS[i]}</span>${optBody(r, o)}</div>`).join('')}</div>`;
     XG.setDeadline(msLeft, r.limitMs);
   }
 
   function updateActive(s) {
+    if (s.round.type === 'race') {
+      updateTrack(s);
+      const n = s.players.filter((p) => p.connected).length;
+      document.getElementById('acount').textContent = s.round.allIn ? '🏁 Everyone made it!' : `${s.answered.length} / ${n} finished`;
+      return;
+    }
     const done = new Set(s.answered);
     const el = document.getElementById('alist');
     if (!el) return;
@@ -659,17 +761,17 @@
   function drawResults(s) {
     const r = s.round;
     let left = '';
-    if (r.type === 'reaction') {
+    if (r.type === 'reaction' || r.type === 'race') {
       const rows = r.results.map((x, i) => {
-        const val = x.falseStart ? '💥 false start' : x.missed ? '😴 no tap' : `${x.ms} ms`;
-        const pos = x.falseStart || x.missed ? '' : i < 3 ? ['🥇', '🥈', '🥉'][i] : `#${i + 1}`;
+        const val = r.type === 'race' ? (x.missed ? '😴 no taps' : x.ms != null ? `${(x.ms / 1000).toFixed(1)} s` : `${x.steps} taps`) : x.falseStart ? '💥 false start' : x.missed ? '😴 no tap' : `${x.ms} ms`;
+        const pos = x.falseStart || x.missed ? '' : x.place ? ['🥇', '🥈', '🥉'][x.place - 1] || `#${x.place}` : i < 3 ? ['🥇', '🥈', '🥉'][i] : `#${i + 1}`;
         return `<li class="row" style="animation-delay:${i * 80}ms">
-          <span class="pos">${pos}</span><span class="av">${esc(x.avatar)}</span><span class="nm">${esc(x.name)}</span>
+          <span class="pos">${pos}</span><span class="av">${esc(x.avatar)}</span><span class="nm">${esc(x.name)}${x.racer ? ` <span class="flip">${x.racer}</span>` : ''}</span>
           <span class="val">${val}</span>
           <span class="delta ${x.points > 0 ? 'pos-d' : x.points < 0 ? 'neg-d' : 'zero-d'}">${x.points > 0 ? '+' : ''}${fmt(x.points)}</span>
         </li>`;
       }).join('');
-      left = `<h2>⚡ Reaction times</h2><ol class="rlist">${rows}</ol>`;
+      left = `<h2>${r.type === 'race' ? '🏁 Race results' : '⚡ Reaction times'}</h2><ol class="rlist">${rows}</ol>`;
     } else {
       const winners = r.results.filter((x) => x.correct);
       const fastest = winners[0];
@@ -677,7 +779,7 @@
         ${r.era ? `<span class="era-badge">${esc(r.era.icon)} ${esc(r.era.label)}</span>` : ''}
         <h2>${TYPES[r.type].icon} ${esc(r.type === 'memory' ? (r.memory ? r.memory.reveal : 'The tiles were…') : r.question)}</h2>
         ${r.display ? `<div class="visual-small">${XG.promptVisual(r)}</div>` : ''}
-        <div class="opts ${r.type === 'memory' ? 'col' : ''} ${r.type === 'stroop' ? 'neutral' : ''}" style="margin-top:12px">${r.options.map((o, i) => `
+        <div class="opts ${r.type === 'memory' ? 'col' : ''} ${r.type === 'stroop' ? 'neutral' : r.type === 'puzzle' ? 'pieces' : ''}" style="margin-top:12px">${r.options.map((o, i) => `
           <div class="opt reveal o${i} ${i === r.correct ? 'right' : 'wrong'} ${r.type === 'memory' ? 'row-opt' : ''}">
             <span class="count">${r.counts[i]}</span><span class="mk">${i === r.correct ? '✅' : MARKERS[i]}</span>${optBody(r, o)}
           </div>`).join('')}</div>

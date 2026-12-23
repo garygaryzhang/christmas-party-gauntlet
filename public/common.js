@@ -3,16 +3,7 @@ window.XG = (() => {
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt = (n) => Number(n || 0).toLocaleString('en-US');
   const MARKERS = ['🎁', '🎄', '⭐', '❄️'];
-  const TYPES = {
-    reaction: { icon: '⚡', title: 'Reaction Round', rules: 'Wait for your screen to turn <b>GREEN</b>, then tap as fast as you can. Tap too early and you lose points!' },
-    math: { icon: '🧮', title: 'Quick Math', rules: 'Solve it in your head. The fastest correct answer scores the most.' },
-    trivia: { icon: '🎄', title: 'Christmas Trivia', rules: 'Pick the right answer. The faster you answer, the more you score.' },
-    stroop: { icon: '🎨', title: 'Color Clash', rules: 'A color word shows up in a <b>different</b> color. Tap the color of the <b>ink</b>, not what the word says!' },
-    count: { icon: '🔔', title: 'Quick Count', rules: 'Lots of Christmas things on screen! Count the ones asked for, then tap the number.' },
-    sequence: { icon: '🧩', title: "What's Next?", rules: 'Spot the pattern and pick what comes next.' },
-    timemachine: { icon: '⏳', title: 'Time Machine', rules: 'A question from one generation’s childhood. Whose era is it?' },
-    memory: { icon: '🧠', title: 'Memory Game', rules: 'Memorize the row before it vanishes, then pick the row that matches <b>exactly</b>, in the same order.' },
-  };
+  const TYPES = window.XG_ROUNDS;
 
   /* ------------------------------------------------------------------------
    * Networking. There is no game server: the host's browser runs the game and every
@@ -199,13 +190,31 @@ window.XG = (() => {
   }
   const tileRow = (ids, cls = '') => `<span class="tiles ${cls}">${ids.map((t) => `<span class="tile">${tileSvg(t)}</span>`).join('')}</span>`;
 
+  /* Picture Puzzle pieces. "g:<shape>:<color>:<count>" is a gift tag with 1-3 shapes on it;
+     "q:<9 letters>" is a 3×3 patch of quilt, one letter per colored square. No red/green pairs, for color-blind players. */
+  const PZ_COLORS = { r: '#d62839', b: '#2563c9', y: '#f5b81f', w: '#ffffff' };
+  const PZ_SHAPES = {
+    star: '<path d="M0-16 4.7-5.2 16-4.6 7.2 2.8 10.2 14 0 7.6-10.2 14-7.2 2.8-16-4.6-4.7-5.2Z"/>',
+    tree: '<path d="M0-17 11-3H6L14 9H3v7h-6V9h-11L-6-3h-5Z"/>',
+    ball: '<circle cy="2" r="13"/><rect x="-4" y="-17" width="8" height="6" rx="1.5"/>',
+    heart: '<path d="M0 14C-22-1-15-15-7.500-15-3-15 0-11 0-9 0-11 3-15 7.500-15 15-15 22-1 0 14Z"/>',
+    bell: '<path d="M0-15c8 0 10 7 10 14l4 8h-28l4-8c0-7 2-14 10-14Z"/><circle cy="11" r="4"/>',
+    candy: '<path d="M-13 0-5-8H5L13 0 5 8H-5Z"/><path d="M-11 0-18-8v16ZM11 0l7-8v16Z"/>',
+  };
+  function piece(id) {
+    const [kind, a, c, n] = id.split(':');
+    if (kind === 'q') return `<span class="piece quilt">${[...a].map((x) => `<i style="background:${PZ_COLORS[x]}"></i>`).join('')}</span>`;
+    const at = { 1: [[30, 30, 1.35]], 2: [[19, 21, 0.85], [41, 40, 0.85]], 3: [[30, 17, 0.72], [17, 42, 0.72], [43, 42, 0.72]] }[n];
+    return `<span class="piece"><svg viewBox="0 0 60 60" aria-hidden="true" fill="${PZ_COLORS[c]}" stroke="#0003" stroke-width="1">${at.map(([x, y, k]) => `<g transform="translate(${x} ${y}) scale(${k})">${PZ_SHAPES[a]}</g>`).join('')}</svg></span>`;
+  }
+
   /* The picture part of a brain-game question (the colored word, the emoji scatter, the pattern). */
   function promptVisual(r) {
     const d = r.display;
     if (!d) return '';
-    if (r.type === 'stroop') return `<div class="stroop" style="color:${esc(d.ink)}">${esc(d.word)}</div>`;
+    if (r.type === 'stroop') return `<div class="stroop" style="color:${esc(d.ink)}">${esc(d.word)}</div><p class="stroop-hint">Ignore the word. Tap the color you see.</p>`;
     if (r.type === 'count') return `<div class="scene">${d.items.map((it) => `<span style="left:${it.x}%;top:${it.y}%;transform:translate(-50%,-50%) rotate(${it.r}deg)">${esc(it.e)}</span>`).join('')}</div>`;
-    if (r.type === 'sequence') return `<div class="seq">${d.items.map((x) => `<span class="seq-item">${esc(x)}</span>`).join('')}<span class="seq-item ask">?</span></div>`;
+    if (r.type === 'puzzle') return `<div class="pz pz-${d.kind}">${d.cells.map((c) => (c ? piece(c) : '<span class="piece ask">?</span>')).join('')}</div>`;
     return '';
   }
 
@@ -230,5 +239,5 @@ window.XG = (() => {
   }
   setInterval(tick, 100);
 
-  return { esc, fmt, MARKERS, TYPES, tileRow, promptVisual, hostPeerId, peerOptions, netBanner, playerLink, setDeadline, onSecond: (fn) => secListeners.push(fn) };
+  return { esc, fmt, MARKERS, TYPES, tileRow, piece, promptVisual, hostPeerId, peerOptions, netBanner, playerLink, setDeadline, onSecond: (fn) => secListeners.push(fn) };
 })();

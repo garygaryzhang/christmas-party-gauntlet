@@ -3,16 +3,17 @@
 A party game for the whole family. Everyone plays on their own phone, and an iPad (or a TV, or a
 laptop) is the big screen. **No server, no app, no laptop needed:** it's just a web page.
 
-Every game mixes eight kinds of round, from fast thumbs to brain teasers, so every age gets a chance to shine. Every point goes onto one shared leaderboard:
+Every game mixes nine kinds of round, from fast thumbs to brain teasers, so every age gets a chance to shine. Every point goes onto one shared leaderboard:
 
 | Round | What happens | Who usually wins |
 |---|---|---|
 | ⚡ **Reaction** | Your phone says *Wait…* for a random 2–5 s, then turns **green**. Tap as fast as you can. Tapping early is a false start and costs 200 points. | Kids and fast thumbs |
 | 🧮 **Quick Math** | `7 × 8 = ?` with 4 big buttons. Faster correct answers score more. | Anyone |
 | 🎄 **Christmas Trivia** | Multiple choice, including **your own family questions**. | Grandparents |
-| 🎨 **Color Clash** | A color word like **BLUE** shows up in a different ink. Tap the color of the *ink*, not the word. Harder than it sounds! | Anyone who stays calm |
+| 🎨 **Color Clash** | A color word like **BLUE** is painted in a different color. Tap the color you *see*, not the word. Harder than it sounds! | Anyone who stays calm |
 | 🔔 **Quick Count** | A scatter of Christmas emoji. "How many 🎅?" Count fast, tap the number. | Sharp eyes |
-| 🧩 **What's Next?** | Spot the pattern: `🎅🎄🎄🎅🎄🎄 → ?` or `2, 5, 3, 6, 4 → ?` | Kids (emoji), grown-ups (numbers) |
+| 🧩 **Picture Puzzle** | A picture with one piece missing: a grid of ornaments that follows a pattern, or a quilt that mirrors itself. Pick the piece that fits. | Sharp eyes |
+| 🏁 **Animal Race** | Tap, tap, tap! Everyone rides an animal down the track on the big screen; 50 taps reaches the finish line. | Kids |
 | ⏳ **Time Machine** | A question from one generation's childhood: 1940s–50s, 60s–70s, 80s, 90s, 2000s or today. The screen announces whose era it is ("this one's for the grandparents!"). | Whoever's era it is |
 | 🧠 **Memory Game** | A row of things shows for a few seconds, then vanishes. Pick the row that matches exactly. The wrong rows differ by just one item. Each memory round uses something different: Mahjong tiles, Christmas things, a shopping list, an animal parade, colored lights, a phone number or playing cards. | Sharp eyes |
 
@@ -26,14 +27,14 @@ The last round is worth **double points**, so nobody is out of it until the end.
    - Want it on the TV? Use AirPlay Screen Mirroring from the iPad to an Apple TV or AirPlay TV.
 2. Everyone points their iPhone camera at the QR code, then picks a name and a character.
    (The host can play too, using their own phone.)
-3. Optional: tap **⚙️ Options** to choose 9/12/18/27 rounds (every 9 rounds include each type once plus a second Time Machine, in a shuffled order, starting with a reaction round; 27 rounds visits all six generations), or add family questions, one per line:
+3. Optional: tap **⚙️ Options** to choose 10/15/20/30 rounds (every 10 rounds include each type once plus a second Time Machine, in a shuffled order, starting with a reaction round; 30 rounds visits all six generations), or add family questions, one per line:
    ```
    What did Uncle Mike burn in 2019? | The turkey | The pie | His eyebrows | The tree
    Who fell asleep first last Christmas? | Grandpa | Dad | The dog | Mom
    ```
    Put the right answer first (the game shuffles the options). Family questions come before the
    built-in ones, and they're saved on the iPad for next time.
-4. The iPad reads each question out loud in a natural recorded voice. Pick a woman's or man's voice in **⚙️ Options → Read questions aloud with** (you'll hear a sample), and tap 🗣️ to turn the voice off or on. Family questions typed in the lobby are read by the iPad's own voice. Tap the 🔊 button once: you should hear a chime (it also lets the iPad play sound while it's on silent). Tap **Let the games begin**. The pace is relaxed so every age can keep up: about 10 seconds to read each round's rules, then 20–35 seconds to answer. Once everyone has answered, the game waits 3 seconds and then shows the answer. **⚙️ Options → Game speed** can make it quicker (Normal) or slower still (Extra relaxed). After each round the results stay up for 15 seconds, then the next round starts by itself. Tap **⏸ Pause** to hold the results (for example, to chat about an answer), or **Next round** to skip the wait. In **⚙️ Options** you can set the wait to 5–30 seconds, or Off to always tap Next yourself.
+4. The iPad reads each round's name and rules, then the question, in a natural recorded voice. Pick a woman's or man's voice in **⚙️ Options → Read questions aloud with** (you'll hear a sample), and tap 🗣️ to turn the voice off or on. Family questions typed in the lobby are read by the iPad's own voice. Tap the 🔊 button once: you should hear a chime (it also lets the iPad play sound while it's on silent). Tap **Let the games begin**. The pace is relaxed so every age can keep up: 20–35 seconds to answer, with a 6-second countdown before each round. Once everyone has answered, the game waits 3 seconds and then shows the answer. **⚙️ Options → Game speed** can make it quicker (Normal) or slower still (Extra relaxed). After each round the results stay up for 6 seconds, then the next round starts by itself. Tap **⏸ Pause** to hold the results (for example, to chat about an answer), or **Next round** to skip the wait. In **⚙️ Options** you can set the wait to 4–30 seconds, or Off to always tap Next yourself.
 
 **Keep the iPad's screen on and Safari in front:** the game runs on the iPad, so if it goes to sleep
 the game pauses. (Settings → Display & Brightness → Auto-Lock → Never, just for the party.)
@@ -91,6 +92,7 @@ public/player.js, host.js, style.css
 public/questions.js built-in Christmas trivia
 public/avatars.js   the characters players can pick
 public/eras.js      Time Machine questions for each generation
+public/rounds.js    each round's name and rules (shown and read aloud)
 public/voice.js     which recorded clips read each question
 public/voice/       the recorded clips (made by tools/make_voice.py: run it again after adding questions)
 public/vendor/      PeerJS (MIT) and qrcode-generator (MIT)

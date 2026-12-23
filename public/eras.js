@@ -22,7 +22,7 @@ const ERAS = [
     ],
   },
   {
-    id: '60s70s', icon: '📺', label: '1960s–70s', who: 'Calling everyone in their 60s!',
+    id: '60s70s', icon: '📺', label: '1960s–70s', who: 'Calling all 60-somethings!',
     questions: [
       { q: "In the 1964 'Rudolph' TV special, where do unwanted toys live?", a: "The Island of Misfit Toys", wrong: ["Toyland Valley", "The Lost Toy Lake", "Broken Toy Bay"] },
       { q: "In the 1964 'Rudolph' TV special, which elf wants to be a dentist?", a: "Hermey", wrong: ["Jingle", "Buddy", "Twinkle"] },
