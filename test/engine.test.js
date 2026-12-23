@@ -240,6 +240,7 @@ console.log(`✓ ${E.ERAS.length} eras, ${E.ERAS.reduce((n, e) => n + e.question
     } else {
       if (r.type === 'trivia') assert.equal(view.question, 'What did Uncle Mike burn in 2019?', 'family question first');
       if (r.type === 'timemachine') { assert.ok(view.era && view.era.label); erasSeen.push(view.era.label); }
+      if (r.type === 'memory') assert.equal(r.q.memorizeMs, 7000);
       if (r.type === 'memory') assert.ok(room.playerView(g).msLeft > r.limitMs, 'memorize time comes first');
       if (['stroop', 'count', 'puzzle'].includes(r.type)) assert.ok(view.display, 'brain games send their picture');
       const right = r.q.correct;

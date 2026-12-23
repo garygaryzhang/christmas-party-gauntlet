@@ -20,8 +20,7 @@
     puzzleLimitMs: 25000,
     raceTaps: 50,             // taps to reach the finish line…
     raceLimitMs: 20000,       // …or as far as you get in this time (the same at every game speed)
-    memoryMsPerTile: 1500,    // how long the items stay up: 1.5 s per item…
-    memoryExtraMs: 3000,      // …plus a little extra
+    memorizeMs: 7000,         // how long the row stays up (the same at every game speed)
     reactionMinDelay: 2000,   // random wait before a phone turns green…
     reactionMaxDelay: 5000,   // …chosen separately for every player
     reactionWindowMs: 4000,   // how long you have to tap after green
@@ -33,7 +32,7 @@
   };
   const ROUND_TYPES = ['reaction', 'math', 'trivia', 'timemachine', 'memory', 'stroop', 'count', 'puzzle', 'race'];
   const ROUND_CHOICES = [10, 15, 20, 30];
-  // Game speed: multiplies the memorize time and every answer time limit.
+  // Game speed: multiplies every answer time limit.
   const PACES = { normal: 1, relaxed: 1.5, slow: 2 };
   const DEFAULT_PACE = 'relaxed';
   const REACTION_POINTS = [1000, 800, 650, 550, 450, 400, 350, 300];
@@ -170,7 +169,7 @@
     const options = shuffle([pattern, ...variants]);
     return {
       kind: 'memory', pattern, options, correct: options.indexOf(pattern),
-      memorizeMs: len * CONFIG.memoryMsPerTile + CONFIG.memoryExtraMs,
+      memorizeMs: CONFIG.memorizeMs,
       memory: { id: kindId in MEMORY_KINDS ? kindId : 'mahjong', icon: kind.icon, label: kind.label, rules: kind.rules, reveal: kind.reveal },
     };
   }
@@ -550,7 +549,6 @@
       this.round = round;
       const m = this._paceFactor();
       if (type !== 'race') round.limitMs = Math.round(round.limitMs * m);
-      if (round.q && round.q.memorizeMs) round.q.memorizeMs = Math.round(round.q.memorizeMs * m);
       this._setPhase('intro', this._introMs(), () => this._beginActive());
     }
 
