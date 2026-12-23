@@ -192,8 +192,8 @@
   // Each block of 10 rounds: the reaction round, the race, 2 motion games and 6 quiz games. The motion and
   // quiz games take turns, so nothing repeats until everything has had its go. (Without motion games, all 10
   // others.) A reaction round always opens the game, and rounds where you move are never back to back.
-  // `must`: quiz games that have to be in the first 10.
-  function makeSchedule(n, motion = 'on', must = [], leaveOut = []) {
+  // `must`: quiz games that have to be in the first 10. `every`: extra ones for each block of 10.
+  function makeSchedule(n, motion = 'on', must = [], leaveOut = [], every = []) {
     const motions = motion === 'off' ? [] : MOTION_TYPES.filter((t) => t !== 'spin' || motion === 'on');
     const turn = (list) => {
       let queue = [];
@@ -213,7 +213,7 @@
     const out = [];
     while (out.length < n) {
       const moves = motions.length ? 2 : 0;
-      const types = ['reaction', 'race', ...nextMotion(moves), ...nextQuiz(8 - moves, out.length ? [] : must)];
+      const types = ['reaction', 'race', ...nextMotion(moves), ...every, ...nextQuiz(8 - moves - every.length, out.length ? [] : must)];
       let block;
       do {
         block = shuffle(types);
@@ -455,7 +455,7 @@
       const n = this.settings.rounds;
       const tunes = !this.muted || !!this._dj(); // no music without sound
       this.practice = ROUND_TYPES.includes(only);
-      this.schedule = this.practice ? [only] : makeSchedule(n, this.settings.motion, [...(tunes ? ['tune'] : []), ...(this.customTrivia.length ? ['trivia'] : [])], tunes ? [] : ['tune']);
+      this.schedule = this.practice ? [only] : makeSchedule(n, this.settings.motion, [...(tunes && !this._dj() ? ['tune'] : []), ...(this.customTrivia.length ? ['trivia'] : [])], tunes && !this._dj() ? [] : ['tune'], this._dj() ? ['tune', 'tune'] : []); // with a DJ: two songs in every 10 rounds
       // Family questions first (they're the best part), then the built-in bank.
       // Questions this iPad hasn't asked before come before ones it has.
       const seen = new Set(this.seenTrivia || []);
@@ -465,7 +465,9 @@
       this.eraOrder = shuffle(ERAS.map((e) => e.id));
       this.memoryOrder = shuffle(MEMORY_KIND_IDS);
       const unheard = (list, key) => { const l = shuffle(list); return [...l.filter((x) => !seen.has(key(x))), ...l.filter((x) => seen.has(key(x)))]; };
-      this.tuneQueue = unheard(SONGS.TUNES, (x) => x.t);
+      // Tunes: one of each kind in turn, Christmas songs last (there's plenty of Christmas already).
+      const kinds = [...shuffle(Object.keys(SONGS.KINDS).filter((k) => k !== 'xmas')), 'xmas'].map((k) => unheard(SONGS.TUNES.filter((x) => x.kind === k), (x) => x.t));
+      this.tuneQueue = Array.from({ length: Math.max(...kinds.map((l) => l.length)) }, (_, i) => kinds.map((l) => l[i]).filter(Boolean)).flat();
       this.hitQueue = unheard(SONGS.HITS, (x) => x.t);
       this.placeOrder = shuffle(PLACES.map((p) => p.id));
       const freshFirst = (themes) => Object.fromEntries(themes.map((e) => {

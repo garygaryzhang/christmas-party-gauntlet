@@ -51,6 +51,15 @@ TUNES = {
  'entertainer': (165, 'D4:.5 D#4:.5 E4:.5 C5 E4:.5 C5 E4:.5 C5:2.5 C5:.5 D5:.5 D#5:.5 E5:.5 C5:.5 D5:.5 E5 B4:.5 D5 C5:3'),
  'king': (150, 'A3:.5 B3:.5 C4:.5 D4:.5 E4:.5 C4:.5 E4 D#4:.5 B3:.5 D#4 D4:.5 Bb3:.5 D4 A3:.5 B3:.5 C4:.5 D4:.5 E4:.5 C4:.5 E4:.5 A4:.5 G4:.5 E4:.5 C4:.5 E4:.5 G4:2'),
  'kleine': (145, 'G4 R:.5 D4:.5 G4 R:.5 D4:.5 G4:.5 D4:.5 G4:.5 B4:.5 D5:2 C5 R:.5 A4:.5 C5 R:.5 A4:.5 C5:.5 A4:.5 F#4:.5 A4:.5 D4:2'),
+ 'tender': (92, 'G3 C4 B3 C4 D4 A3 D4:2 C4 B3 A3 B3 C4:4 E4 E4 E4:2 E4 E4 E4:2 E4 D4 C4 D4 E4:4'),
+ 'fair': (125, 'D4:2 D4 A4:2 A4 E4:1.5 F4:.5 E4 D4:3 R A4 C5 D5:2 C5 A4 B4 G4 A4:3'),
+ 'sleeves': (140, 'A4 C5:2 D5 E5:1.5 F5:.5 E5 D5:2 B4 G4:1.5 A4:.5 B4 C5:2 A4 A4:1.5 G#4:.5 A4 B4:2 G#4 E4:2'),
+ 'danny': (92, 'B3 C4 D4 E4:1.5 D4:.5 E4 A4 G4 E4 D4 C4 A3 C4 E4 F4 G4:1.5 A4:.5 G4 E4 C4 E4 D4:3'),
+ 'mountain': (200, 'G3 A3 C4 C4 C4 C4 A3 G3 E3 G3 C4:4 R:2 C4 D4 E4 E4 E4 E4 G4 E4 D4 C4 D4:5'),
+ 'canon': (112, 'F#5:2 E5:2 D5:2 C#5:2 B4:2 A4:2 B4:2 C#5:2 D5 F#5 A5 G5 F#5 D5 F#5 E5 D5 B4 D5 A5 G5 B5 A5 G5'),
+ 'space': (100, 'C4:3 G4:3 C5:5 E5:.5 Eb5:4.5 C4:3 G4:3 C5:5 Eb5:.5 E5:4.5'),
+ 'danube': (170, 'C4 C4 E4 G4 G4 G5 G5 R E5 E5 R:2 B3 B3 D4 A4 A4 A5 A5 R F5 F5 R:2'),
+ 'toccata': (80, 'A5:.25 G5:.25 A5:2 R:.5 G5:.25 F5:.25 E5:.25 D5:.25 C#5:.5 D5:2 R:1 A4:.25 G4:.25 A4:2 R:.5 E4:.5 F4:.5 C#4:.5 D4:2'),
 }
 INSTRUMENTS = {'piano': 0, 'celesta': 8, 'organ': 16, 'church': 19, 'guitar': 24, 'violin': 40, 'strings': 48, 'choir': 52, 'trumpet': 56,
                'brass': 61, 'clarinet': 71, 'piccolo': 72, 'flute': 73, 'banjo': 105, 'koto': 107, 'pizzicato': 45, 'bassoon': 70, 'bells': 14}
@@ -94,6 +103,17 @@ BAND = {
  'king': ('pizzicato', 4, 'none', 'N:16'),
  'kleine': ('strings', 4, 'none', 'N:16'),
 }
+BAND.update({
+ 'tender': ('guitar', 4, 'hold', 'C:4 D:4 G:4 C:4 C:4 E:4 C:2 G:2 C:4'),
+ 'fair': ('flute', 3, 'hold', 'Dm:6 C:3 Dm:3 F:3 G:6 Dm:3'),
+ 'sleeves': ('strings', 3, 'hold', 'N:1 Am:6 G:6 Am:6 E:5'),
+ 'danny': ('violin', 4, 'hold', 'N:3 C:3 F:1 C:4 F:1 C:2 F:1 C:4 C:2 G:3'),
+ 'mountain': ('banjo', 4, 'pah', 'N:2 C:24 G:5'),
+ 'canon': ('strings', 4, 'hold', 'D:2 A:2 Bm:2 F#m:2 G:2 D:2 G:2 A:2 ' * 2),
+ 'space': ('brass', 4, 'none', 'N:32'),
+ 'danube': ('strings', 3, 'pah', 'N:1 C:11 G:12'),
+ 'toccata': ('church', 4, 'none', 'N:14'),
+})
 STEP = {'C': 0, 'D': 2, 'E': 4, 'F': 5, 'G': 7, 'A': 9, 'B': 11}
 ACC = {'#': 1, 'b': -1, '': 0}
 TPB = 480

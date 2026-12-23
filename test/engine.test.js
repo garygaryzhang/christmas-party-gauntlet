@@ -166,6 +166,7 @@ for (const n of E.ROUND_CHOICES) for (const motion of E.MOTION_CHOICES) for (let
   assert.equal(new Set(first).size, 10, '10 different games in the first 10 rounds');
   assert.ok(first.includes('trivia') && first.includes('tune'), 'family questions get asked');
   if (i < 20) assert.ok(!E.makeSchedule(n, motion, [], ['tune']).includes('tune'), 'no music when muted');
+  if (i < 20) for (let b = 0, dj = E.makeSchedule(n, motion, ['trivia'], ['tune'], ['tune', 'tune']); b + 10 <= n; b += 10) assert.equal(dj.slice(b, b + 10).filter((t) => t === 'tune').length, 2, 'two songs per 10 rounds with a DJ');
   assert.equal(first.filter((t) => E.MOTION_TYPES.includes(t)).length, motion === 'off' ? 0 : 2);
   if (motion !== 'on') assert.ok(!s.includes('spin'));
   if (n >= 20) assert.equal(new Set(s).size, E.ROUND_TYPES.length - { on: 0, nospin: 1, off: 4 }[motion], 'everything gets a turn');
@@ -337,6 +338,7 @@ console.log(`✓ ${E.ERAS.length} eras, ${E.ERAS.reduce((n, e) => n + e.question
     const fs = require('fs');
     const { TUNES, HITS, KINDS } = require('../public/tunes.js');
     for (const t of TUNES) { assert.ok(KINDS[t.kind]); assert.ok(fs.existsSync(`${__dirname}/../public/tunes/${t.id}.mp3`), `${t.id}.mp3`); }
+    for (const x of HITS) assert.ok(HITS.filter((y) => y.era === x.era).length >= 4 && x.by && x.y > 1950, x.t);
     for (const list of [TUNES, HITS]) assert.equal(new Set(list.map((t) => t.t)).size, list.length, 'no song twice');
     const tr = new Room({ onUpdate() {} });
     const [a, b, dj] = ['A', 'B', 'DJ'].map((name) => tr.join({ name }).playerId);
